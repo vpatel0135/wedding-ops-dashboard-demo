@@ -20,7 +20,7 @@ Edits are stored only in the current browser's local storage. This is a single-b
 
 ## Privacy boundary
 
-All people, vendors, venues, seating lists, planning notes and assignments are fictional. Dates have been moved to June 13–16, 2030. Event names, ritual structure, sequence and general operational interactions are retained to demonstrate the real use case.
+All people, vendors, venues, seating lists, planning notes and assignments are fictional. Dates have been moved to June 10–13, 2027. Event names, ritual structure, sequence and general operational interactions are retained to demonstrate the real use case.
 
 No original Git history, contact details, addresses, spreadsheet IDs, photo-sharing links, QR codes, guest lists, private documents, recordings, infrastructure state or credentials are included. The ceremony guide and reception layout are newly authored examples. Private performance audio is excluded.
 

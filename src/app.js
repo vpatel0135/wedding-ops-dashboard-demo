@@ -46,8 +46,8 @@ const TASKS_RESET_MIGRATION_VERSION = "2026-08-20-v1";
 
 const VENUE_TIMELINE_RESET_MIGRATION_VERSION = "2026-08-21-v1";
 
-const TIMELINE_SHEET_IMPORT_MIGRATION_VERSION = "2030-06-13-ceremony-10am-v2";
-const SIM_DATE_DEFAULT_MIGRATION_VERSION = "2030-06-15-cocktail-hour-v1";
+const TIMELINE_SHEET_IMPORT_MIGRATION_VERSION = "2027-06-10-ceremony-10am-v2";
+const SIM_DATE_DEFAULT_MIGRATION_VERSION = "2027-06-12-cocktail-hour-v2";
 const CHECKLIST_TASK_IMPORT_MIGRATION_VERSION = "2026-08-28-v1";
 
 const ALL_AUDIO_DOWNLOAD_URL = "assets/demo-audio-notice.txt";
@@ -390,13 +390,13 @@ function loadPersisted(){
       const savedDemoDate = localStorage.getItem(LS_KEYS.SIM_DATE);
       const defaultMigration = localStorage.getItem(LS_KEYS.SIM_DATE_DEFAULT_MIGRATION);
       if(defaultMigration !== SIM_DATE_DEFAULT_MIGRATION_VERSION){
-        state.simDate = "2030-06-15T18:05:00";
+        state.simDate = "2027-06-12T18:05:00";
         localStorage.setItem(LS_KEYS.SIM_DATE, state.simDate);
         localStorage.setItem(LS_KEYS.SIM_DATE_DEFAULT_MIGRATION, SIM_DATE_DEFAULT_MIGRATION_VERSION);
       } else {
-        state.simDate = savedDemoDate && !Number.isNaN(new Date(savedDemoDate).getTime()) ? savedDemoDate : "2030-06-15T18:05:00";
+        state.simDate = savedDemoDate && !Number.isNaN(new Date(savedDemoDate).getTime()) ? savedDemoDate : "2027-06-12T18:05:00";
       }
-    }catch(e){ state.simDate = "2030-06-15T18:05:00"; }
+    }catch(e){ state.simDate = "2027-06-12T18:05:00"; }
   } else {
     state.simDate = null;
   }
@@ -908,10 +908,10 @@ function familyReferenceLinksHtml(){
 function eventToolsHtml(){
   const photoHtml = liveEventPhotoHtml();
   const t = now();
-  const weddingStart = new Date("2030-06-15T07:00:00");
-  const photoEnd = new Date("2030-06-15T14:00:00");
-  const receptionStart = new Date("2030-06-15T18:00:00");
-  const receptionEnd = new Date("2030-06-15T23:30:00");
+  const weddingStart = new Date("2027-06-12T07:00:00");
+  const photoEnd = new Date("2027-06-12T14:00:00");
+  const receptionStart = new Date("2027-06-12T18:00:00");
+  const receptionEnd = new Date("2027-06-12T23:30:00");
   let secondaryHtml = "";
   if(t >= weddingStart && t < photoEnd){
     const groups = COMBINED_PHOTO_GROUPS.filter(g=>g.count>0);
@@ -1603,41 +1603,41 @@ function navItems(){ return NAV_ITEMS; }
 
 
 const DAY_OF_RESPONSIBILITIES = [
-  {id:"resp_01",eventId:"event_mehndi",time:"2030-06-13T17:30:00",title:"Final venue setup check",owner:"Demo Operations Team",detail:"Confirm the tent, tables, food area, mehndi seating, specialty tables, welcome table, lights and decorations are ready."},
-  {id:"resp_03",eventId:"event_mehndi",time:"2030-06-13T21:00:00",title:"Late-guest food",owner:"Demo Operations Team",detail:"Pack food and ensure it reaches the hotel for guests arriving late."},
-  {id:"resp_04",eventId:"event_vidhi",time:"2030-06-14T04:30:00",title:"Draping aunty transportation",owner:"Demo Operations Team",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
-  {id:"resp_05",eventId:"event_vidhi",time:"2030-06-14T07:45:00",title:"Pooja items onsite",owner:"Demo Operations Team",detail:"Confirm the required pooja items for both sides are physically onsite and separated."},
-  {id:"resp_06",eventId:"event_vidhi",time:"2030-06-14T07:50:00",title:"Immediate-family arrival check",owner:"Demo Operations Team",detail:"Everyone required for photos and the opening poojas confirms their own on-time arrival."},
-  {id:"resp_07",eventId:"event_vidhi",time:"2030-06-14T08:50:00",title:"Opening pooja participants ready",owner:"Demo Operations Team",detail:"Gather the participants for both sides' Ganesh Sthapan, Mandva/Mandwa and Thambli."},
-  {id:"resp_08",eventId:"event_vidhi",time:"2030-06-14T09:25:00",title:"Mameru front-entrance transition",owner:"Demo Operations Team",detail:"Ensure the first Mameru group and required items are ready at the front entrance."},
-  {id:"resp_09",eventId:"event_vidhi",time:"2030-06-14T10:50:00",title:"Jordan outfit change and Varadh handoff",owner:"Demo Operations Team",detail:"Help Jordan transition so she reaches Alex's Varadh at the front entrance by 11:20 AM."},
-  {id:"resp_10",eventId:"event_vidhi",time:"2030-06-14T11:15:00",title:"Alex's Varadh group ready",owner:"Demo Operations Team",detail:"Stage Alex's side and the required ceremonial items at the front entrance."},
-  {id:"resp_11",eventId:"event_vidhi",time:"2030-06-14T12:15:00",title:"Lunch delivered to Alex & Jordan",owner:"Demo Operations Team",detail:"Bring the couple's lunch to the suite during their Haldi outfit change."},
-  {id:"resp_12",eventId:"event_vidhi",time:"2030-06-14T12:45:00",title:"Haldi entrance lineup",owner:"Demo Operations Team",detail:"Gather and order the bridesmaids and groomsmen for the 12:50 PM entrance."},
-  {id:"resp_13",eventId:"event_sangeet",time:"2030-06-14T18:20:00",title:"Rickshaw entrance ready",owner:"Demo Operations Team",detail:"Confirm the rickshaw, entrance path, couple and music cue are ready."},
-  {id:"resp_14",eventId:"event_sangeet",time:"2030-06-14T18:30:00",title:"Performance lineup",owner:"Demo Operations Team",detail:"Keep each performer near the stage before their scheduled performance."},
-  {id:"resp_15",eventId:"event_sangeet",time:"2030-06-14T18:30:00",title:"Performance audio tested",owner:"Demo Operations Team",detail:"Confirm every performance MP3 is downloaded locally, labeled and tested."},
-  {id:"resp_16",eventId:"event_sangeet",time:"2030-06-14T19:55:00",title:"Skit file and participants ready",owner:"Demo Operations Team",detail:"Confirm the final skit audio and details are with the DJ and everyone is ready."},
-  {id:"resp_17",eventId:"event_sangeet",time:"2030-06-14T23:00:00",title:"Wedding décor turnover begins",owner:"Demo Operations Team",detail:"Confirm Sangeet breakdown and the overnight wedding setup begin on time."},
-  {id:"resp_18",eventId:"event_wedding",time:"2030-06-15T04:30:00",title:"Draping aunty transportation",owner:"Demo Operations Team",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
-  {id:"resp_19",eventId:"event_wedding",time:"2030-06-15T08:00:00",title:"Pandit arrival and ceremony timing",owner:"Demo Operations Team",detail:"Confirm the Pandit is onsite and verify the final ceremony timing."},
-  {id:"resp_20",eventId:"event_wedding",time:"2030-06-15T08:45:00",title:"Baraat car ready",owner:"Demo Operations Team",detail:"Confirm the car is onsite, decorated, accessible and the keys are with the correct person."},
-  {id:"resp_21",eventId:"event_wedding",time:"2030-06-15T08:45:00",title:"Baraat readiness and on-time start",owner:"Demo Operations Team",detail:"Gather the family, confirm the music cue and ensure the Baraat starts at 9:00 AM."},
-  {id:"resp_22",eventId:"event_wedding",time:"2030-06-15T09:35:00",title:"Welcome rituals ready",owner:"Demo Operations Team",detail:"Stage the participants and everything needed at the entrance."},
-  {id:"resp_23",eventId:"event_wedding",time:"2030-06-15T09:50:00",title:"Ceremony pooja items at mandap",owner:"Demo Operations Team",detail:"Verify all ceremony materials are complete and placed per the Pandit's instructions."},
-  {id:"resp_24",eventId:"event_wedding",time:"2030-06-15T10:20:00",title:"Processional lineup",owner:"Demo Operations Team",detail:"Arrange the demo flower party, wedding party, candle entrants and performers in timeline order."},
-  {id:"resp_25",eventId:"event_wedding",time:"2030-06-15T10:20:00",title:"Entrance items distributed",owner:"Demo Operations Team",detail:"Confirm the sign, baskets, flowers and candles reach the correct people."},
-  {id:"resp_26",eventId:"event_wedding",time:"2030-06-15T10:50:00",title:"Bride entrance ready",owner:"Demo Operations Team",detail:"Gather Jordan, her brothers and mamas and confirm flowers and music are ready."},
-  {id:"resp_27",eventId:"event_wedding",time:"2030-06-15T11:00:00",title:"Passed-drink service timing",owner:"Demo Operations Team",detail:"Begin service only after Jordan is seated and do not interfere with entrances."},
-  {id:"resp_28",eventId:"event_wedding",time:"2030-06-15T11:50:00",title:"Photo-exit flowers ready",owner:"Demo Operations Team",detail:"Distribute the flowers and stage everyone before the 11:55 AM exit."},
-  {id:"resp_29",eventId:"event_wedding",time:"2030-06-15T12:00:00",title:"Group-picture coordination",owner:"Demo Operations Team",detail:"Call photo groups in numerical order and keep the next group ready."},
-  {id:"resp_30",eventId:"event_wedding",time:"2030-06-15T09:50:00",title:"Marriage license and rings / jewelry custody",owner:"Demo Operations Team",detail:"Confirm who brings them, holds them during the ceremony and takes them afterward."},
-  {id:"resp_31",eventId:"event_reception",time:"2030-06-15T19:00:00",title:"Guest seating and ballroom closure",owner:"Demo Operations Team",detail:"Help guests find seats and confirm everyone is seated before entrances."},
-  {id:"resp_32",eventId:"event_reception",time:"2030-06-15T19:20:00",title:"Reception entrance lineup",owner:"Demo Operations Team",detail:"Arrange every entrance participant in order and coordinate the music cues."},
-  {id:"resp_33",eventId:"event_reception",time:"2030-06-15T20:00:00",title:"Cake ready for cutting",owner:"Demo Operations Team",detail:"Confirm the cake, knife, plates, photographer and venue team are ready after the first dance."},
-  {id:"resp_34",eventId:"event_reception",time:"2030-06-15T20:10:00",title:"Speakers and dancers on deck",owner:"Demo Operations Team",detail:"Keep the next speaker or performer ready without interrupting the program."},
-  {id:"resp_35",eventId:"event_reception",time:"2030-06-15T19:20:00",title:"Reception audio backup tested",owner:"Demo Operations Team",detail:"Confirm entrance, dance and performance audio is downloaded locally and tested."},
-  {id:"resp_36",eventId:"event_reception",time:"2030-06-15T23:00:00",title:"Décor pickup",owner:"Demo Operations Team",detail:"Confirm which items are removed, retained or returned."}
+  {id:"resp_01",eventId:"event_mehndi",time:"2027-06-10T17:30:00",title:"Final venue setup check",owner:"Demo Operations Team",detail:"Confirm the tent, tables, food area, mehndi seating, specialty tables, welcome table, lights and decorations are ready."},
+  {id:"resp_03",eventId:"event_mehndi",time:"2027-06-10T21:00:00",title:"Late-guest food",owner:"Demo Operations Team",detail:"Pack food and ensure it reaches the hotel for guests arriving late."},
+  {id:"resp_04",eventId:"event_vidhi",time:"2027-06-11T04:30:00",title:"Draping aunty transportation",owner:"Demo Operations Team",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
+  {id:"resp_05",eventId:"event_vidhi",time:"2027-06-11T07:45:00",title:"Pooja items onsite",owner:"Demo Operations Team",detail:"Confirm the required pooja items for both sides are physically onsite and separated."},
+  {id:"resp_06",eventId:"event_vidhi",time:"2027-06-11T07:50:00",title:"Immediate-family arrival check",owner:"Demo Operations Team",detail:"Everyone required for photos and the opening poojas confirms their own on-time arrival."},
+  {id:"resp_07",eventId:"event_vidhi",time:"2027-06-11T08:50:00",title:"Opening pooja participants ready",owner:"Demo Operations Team",detail:"Gather the participants for both sides' Ganesh Sthapan, Mandva/Mandwa and Thambli."},
+  {id:"resp_08",eventId:"event_vidhi",time:"2027-06-11T09:25:00",title:"Mameru front-entrance transition",owner:"Demo Operations Team",detail:"Ensure the first Mameru group and required items are ready at the front entrance."},
+  {id:"resp_09",eventId:"event_vidhi",time:"2027-06-11T10:50:00",title:"Jordan outfit change and Varadh handoff",owner:"Demo Operations Team",detail:"Help Jordan transition so she reaches Avery's Varadh at the front entrance by 11:20 AM."},
+  {id:"resp_10",eventId:"event_vidhi",time:"2027-06-11T11:15:00",title:"Avery's Varadh group ready",owner:"Demo Operations Team",detail:"Stage Avery's side and the required ceremonial items at the front entrance."},
+  {id:"resp_11",eventId:"event_vidhi",time:"2027-06-11T12:15:00",title:"Lunch delivered to Avery & Jordan",owner:"Demo Operations Team",detail:"Bring the couple's lunch to the suite during their Haldi outfit change."},
+  {id:"resp_12",eventId:"event_vidhi",time:"2027-06-11T12:45:00",title:"Haldi entrance lineup",owner:"Demo Operations Team",detail:"Gather and order the bridesmaids and groomsmen for the 12:50 PM entrance."},
+  {id:"resp_13",eventId:"event_sangeet",time:"2027-06-11T18:20:00",title:"Rickshaw entrance ready",owner:"Demo Operations Team",detail:"Confirm the rickshaw, entrance path, couple and music cue are ready."},
+  {id:"resp_14",eventId:"event_sangeet",time:"2027-06-11T18:30:00",title:"Performance lineup",owner:"Demo Operations Team",detail:"Keep each performer near the stage before their scheduled performance."},
+  {id:"resp_15",eventId:"event_sangeet",time:"2027-06-11T18:30:00",title:"Performance audio tested",owner:"Demo Operations Team",detail:"Confirm every performance MP3 is downloaded locally, labeled and tested."},
+  {id:"resp_16",eventId:"event_sangeet",time:"2027-06-11T19:55:00",title:"Skit file and participants ready",owner:"Demo Operations Team",detail:"Confirm the final skit audio and details are with the DJ and everyone is ready."},
+  {id:"resp_17",eventId:"event_sangeet",time:"2027-06-11T23:00:00",title:"Wedding décor turnover begins",owner:"Demo Operations Team",detail:"Confirm Sangeet breakdown and the overnight wedding setup begin on time."},
+  {id:"resp_18",eventId:"event_wedding",time:"2027-06-12T04:30:00",title:"Draping aunty transportation",owner:"Demo Operations Team",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
+  {id:"resp_19",eventId:"event_wedding",time:"2027-06-12T08:00:00",title:"Pandit arrival and ceremony timing",owner:"Demo Operations Team",detail:"Confirm the Pandit is onsite and verify the final ceremony timing."},
+  {id:"resp_20",eventId:"event_wedding",time:"2027-06-12T08:45:00",title:"Baraat car ready",owner:"Demo Operations Team",detail:"Confirm the car is onsite, decorated, accessible and the keys are with the correct person."},
+  {id:"resp_21",eventId:"event_wedding",time:"2027-06-12T08:45:00",title:"Baraat readiness and on-time start",owner:"Demo Operations Team",detail:"Gather the family, confirm the music cue and ensure the Baraat starts at 9:00 AM."},
+  {id:"resp_22",eventId:"event_wedding",time:"2027-06-12T09:35:00",title:"Welcome rituals ready",owner:"Demo Operations Team",detail:"Stage the participants and everything needed at the entrance."},
+  {id:"resp_23",eventId:"event_wedding",time:"2027-06-12T09:50:00",title:"Ceremony pooja items at mandap",owner:"Demo Operations Team",detail:"Verify all ceremony materials are complete and placed per the Pandit's instructions."},
+  {id:"resp_24",eventId:"event_wedding",time:"2027-06-12T10:20:00",title:"Processional lineup",owner:"Demo Operations Team",detail:"Arrange the demo flower party, wedding party, candle entrants and performers in timeline order."},
+  {id:"resp_25",eventId:"event_wedding",time:"2027-06-12T10:20:00",title:"Entrance items distributed",owner:"Demo Operations Team",detail:"Confirm the sign, baskets, flowers and candles reach the correct people."},
+  {id:"resp_26",eventId:"event_wedding",time:"2027-06-12T10:50:00",title:"Bride entrance ready",owner:"Demo Operations Team",detail:"Gather Jordan, her brothers and mamas and confirm flowers and music are ready."},
+  {id:"resp_27",eventId:"event_wedding",time:"2027-06-12T11:00:00",title:"Passed-drink service timing",owner:"Demo Operations Team",detail:"Begin service only after Jordan is seated and do not interfere with entrances."},
+  {id:"resp_28",eventId:"event_wedding",time:"2027-06-12T11:50:00",title:"Photo-exit flowers ready",owner:"Demo Operations Team",detail:"Distribute the flowers and stage everyone before the 11:55 AM exit."},
+  {id:"resp_29",eventId:"event_wedding",time:"2027-06-12T12:00:00",title:"Group-picture coordination",owner:"Demo Operations Team",detail:"Call photo groups in numerical order and keep the next group ready."},
+  {id:"resp_30",eventId:"event_wedding",time:"2027-06-12T09:50:00",title:"Marriage license and rings / jewelry custody",owner:"Demo Operations Team",detail:"Confirm who brings them, holds them during the ceremony and takes them afterward."},
+  {id:"resp_31",eventId:"event_reception",time:"2027-06-12T19:00:00",title:"Guest seating and ballroom closure",owner:"Demo Operations Team",detail:"Help guests find seats and confirm everyone is seated before entrances."},
+  {id:"resp_32",eventId:"event_reception",time:"2027-06-12T19:20:00",title:"Reception entrance lineup",owner:"Demo Operations Team",detail:"Arrange every entrance participant in order and coordinate the music cues."},
+  {id:"resp_33",eventId:"event_reception",time:"2027-06-12T20:00:00",title:"Cake ready for cutting",owner:"Demo Operations Team",detail:"Confirm the cake, knife, plates, photographer and venue team are ready after the first dance."},
+  {id:"resp_34",eventId:"event_reception",time:"2027-06-12T20:10:00",title:"Speakers and dancers on deck",owner:"Demo Operations Team",detail:"Keep the next speaker or performer ready without interrupting the program."},
+  {id:"resp_35",eventId:"event_reception",time:"2027-06-12T19:20:00",title:"Reception audio backup tested",owner:"Demo Operations Team",detail:"Confirm entrance, dance and performance audio is downloaded locally and tested."},
+  {id:"resp_36",eventId:"event_reception",time:"2027-06-12T23:00:00",title:"Décor pickup",owner:"Demo Operations Team",detail:"Confirm which items are removed, retained or returned."}
 ];
 
 
@@ -1680,7 +1680,7 @@ function opsInstallBannerHtml(){
 
 function sidebarEventSpotlightHtml(){
   const event = opsThemeEvent();
-  if(!event) return `<span class="side-spotlight-kicker">The celebration</span><strong>Alex &amp; Jordan</strong>`;
+  if(!event) return `<span class="side-spotlight-kicker">The celebration</span><strong>Avery &amp; Jordan</strong>`;
   return `<span class="side-spotlight-kicker">Event spotlight</span>
     <strong>${esc(event.title)}</strong>
     <span class="side-spotlight-date">${fmtDate(celebrationStart(event),{month:'short',day:'numeric'})} <span aria-hidden="true">·</span> ${fmtTime(celebrationStart(event))}</span>`;
@@ -1696,14 +1696,14 @@ function demoClockControlHtml(scope){
       <label for="demo-clock-preset${suffix}">Jump to</label>
       <select id="demo-clock-preset${suffix}" data-demo-clock-preset>
         <option value="">Choose a moment…</option>
-        <option value="2030-06-13T18:15">Mehndi · 6:15 PM</option>
-        <option value="2030-06-14T10:00">Vidhi · 10:00 AM</option>
-        <option value="2030-06-14T19:30">Sangeet · 7:30 PM</option>
-        <option value="2030-06-15T10:15">Wedding · 10:15 AM</option>
-        <option value="2030-06-15T12:05">Photo Groups · 12:05 PM</option>
-        <option value="2030-06-15T18:05">Cocktail Hour · 6:05 PM</option>
-        <option value="2030-06-15T19:10">Reception Seating · 7:10 PM</option>
-        <option value="2030-06-15T20:10">Reception Program · 8:10 PM</option>
+        <option value="2027-06-10T18:15">Mehndi · 6:15 PM</option>
+        <option value="2027-06-11T10:00">Vidhi · 10:00 AM</option>
+        <option value="2027-06-11T19:30">Sangeet · 7:30 PM</option>
+        <option value="2027-06-12T10:15">Wedding · 10:15 AM</option>
+        <option value="2027-06-12T12:05">Photo Groups · 12:05 PM</option>
+        <option value="2027-06-12T18:05">Cocktail Hour · 6:05 PM</option>
+        <option value="2027-06-12T19:10">Reception Seating · 7:10 PM</option>
+        <option value="2027-06-12T20:10">Reception Program · 8:10 PM</option>
       </select>
       <label for="demo-clock-custom${suffix}">Custom date &amp; time</label>
       <input id="demo-clock-custom${suffix}" data-demo-clock-custom type="datetime-local" value="${localDateTimeValue(now())}">
@@ -1720,11 +1720,11 @@ function renderShell(){
       <button class="brand" id="logo-btn-desktop" aria-label="Event Ops Event Operations home">
         <span class="brand-mark" aria-hidden="true">A<span>&amp;</span>J</span>
         <span class="brand-text">
-          <span class="brand-title">Alex &amp; Jordan</span>
+          <span class="brand-title">Avery &amp; Jordan</span>
           <span class="brand-sub">Event Operations</span>
         </span>
       </button>
-      <div class="side-wedding-date">June 13–16, 2030</div>
+      <div class="side-wedding-date">June 10–13, 2027</div>
       <section class="side-event-spotlight" id="side-event-spotlight" aria-label="Event spotlight">${sidebarEventSpotlightHtml()}</section>
         ${isPreviewMode() ? `
         ${demoClockControlHtml("desktop")}
@@ -1750,7 +1750,7 @@ function renderShell(){
         <button class="brand" id="logo-btn-mobile" aria-label="Event Ops Event Operations home">
           <span class="brand-mark" aria-hidden="true">A<span>&amp;</span>J</span>
           <span class="brand-text">
-            <span class="brand-title">Alex &amp; Jordan</span>
+            <span class="brand-title">Avery &amp; Jordan</span>
             <span class="brand-sub">Event Operations</span>
           </span>
         </button>
@@ -2186,7 +2186,7 @@ function vidhiDualHeroHtml(currentEvent, tracks, actionsHtml){
       <div class="hero-big">Two Sides, Running in Parallel</div>
       <p class="hero-sub">Both sides merge at ${esc(tracks.merge.title)} · ${countdownLabel(tracks.merge.time)}</p>
       <div class="vidhi-side-grid">
-        ${vidhiSideCardHtml("Alex's Side", tracks.alex)}
+        ${vidhiSideCardHtml("Avery's Side", tracks.alex)}
         ${vidhiSideCardHtml("Jordan's Side", tracks.jordan)}
       </div>
       ${actionsHtml}
@@ -2202,12 +2202,12 @@ function vidhiOpsSummaryCardHtml(items){
       <div class="section-title" style="margin-bottom:10px;">${tracks.isDual ? "Two Sides, Running in Parallel" : "Together"}</div>
       ${tracks.isDual ? `
         <div class="vidhi-side-grid">
-          ${vidhiSideCardHtml("Alex's Side", tracks.alex)}
+          ${vidhiSideCardHtml("Avery's Side", tracks.alex)}
           ${vidhiSideCardHtml("Jordan's Side", tracks.jordan)}
         </div>
         <p class="vidhi-merge-note">Both sides merge at ${esc(tracks.merge.title)} · ${fmtTime(tracks.merge.time)}</p>
       ` : `
-        <p class="vidhi-merge-note">Alex's and Jordan's sides merged at ${esc(tracks.merge.title)} · ${fmtTime(tracks.merge.time)}.</p>
+        <p class="vidhi-merge-note">Avery's and Jordan's sides merged at ${esc(tracks.merge.title)} · ${fmtTime(tracks.merge.time)}.</p>
       `}
     </div>
   `;
