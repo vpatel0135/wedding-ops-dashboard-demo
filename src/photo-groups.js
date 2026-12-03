@@ -2,7 +2,7 @@ const COMBINED_PHOTO_GROUPS = [
   {
     "title": "Group 1 — Example Family",
     "names": [
-      "Alex",
+      "Avery",
       "Jordan",
       "Demo Person 3",
       "Demo Person 4"

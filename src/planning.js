@@ -10,7 +10,7 @@ const planningSeed = {
       "priority": "normal",
       "group": null,
       "ownerId": "person_demo_03",
-      "dueDate": "2030-06-14",
+      "dueDate": "2027-06-11",
       "scopeEventId": "event_vidhi",
       "blocksEventId": "event_vidhi"
     },
@@ -24,7 +24,7 @@ const planningSeed = {
       "priority": "high",
       "group": null,
       "ownerId": "person_demo_04",
-      "dueDate": "2030-06-13",
+      "dueDate": "2027-06-10",
       "scopeEventId": "event_mehndi",
       "blocksEventId": "event_mehndi"
     },
@@ -38,7 +38,7 @@ const planningSeed = {
       "priority": "normal",
       "group": null,
       "ownerId": "person_demo_05",
-      "dueDate": "2030-06-14",
+      "dueDate": "2027-06-11",
       "scopeEventId": "event_sangeet",
       "blocksEventId": "event_sangeet"
     },
@@ -52,7 +52,7 @@ const planningSeed = {
       "priority": "high",
       "group": null,
       "ownerId": "person_demo_06",
-      "dueDate": "2030-06-15",
+      "dueDate": "2027-06-12",
       "scopeEventId": "event_wedding",
       "blocksEventId": "event_wedding"
     },
@@ -66,7 +66,7 @@ const planningSeed = {
       "priority": "normal",
       "group": null,
       "ownerId": "person_demo_07",
-      "dueDate": "2030-06-15",
+      "dueDate": "2027-06-12",
       "scopeEventId": "event_reception",
       "blocksEventId": "event_reception"
     },
@@ -80,7 +80,7 @@ const planningSeed = {
       "priority": "high",
       "group": null,
       "ownerId": "person_demo_08",
-      "dueDate": "2030-06-16",
+      "dueDate": "2027-06-13",
       "scopeEventId": "event_farewell",
       "blocksEventId": "event_farewell"
     }
@@ -92,7 +92,7 @@ const planningSeed = {
       "entityType": "event",
       "entityId": "event_vidhi",
       "body": "Demo briefing: confirm setup, arrivals and the next operational handoff.",
-      "createdDate": "2030-06-12",
+      "createdDate": "2027-06-09",
       "authorPersonId": "person_demo_01"
     },
     {
@@ -100,7 +100,7 @@ const planningSeed = {
       "entityType": "event",
       "entityId": "event_mehndi",
       "body": "Demo briefing: confirm setup, arrivals and the next operational handoff.",
-      "createdDate": "2030-06-12",
+      "createdDate": "2027-06-09",
       "authorPersonId": "person_demo_01"
     },
     {
@@ -108,7 +108,7 @@ const planningSeed = {
       "entityType": "event",
       "entityId": "event_sangeet",
       "body": "Demo briefing: confirm setup, arrivals and the next operational handoff.",
-      "createdDate": "2030-06-12",
+      "createdDate": "2027-06-09",
       "authorPersonId": "person_demo_01"
     },
     {
@@ -116,7 +116,7 @@ const planningSeed = {
       "entityType": "event",
       "entityId": "event_wedding",
       "body": "Demo briefing: confirm setup, arrivals and the next operational handoff.",
-      "createdDate": "2030-06-12",
+      "createdDate": "2027-06-09",
       "authorPersonId": "person_demo_01"
     },
     {
@@ -124,7 +124,7 @@ const planningSeed = {
       "entityType": "event",
       "entityId": "event_reception",
       "body": "Demo briefing: confirm setup, arrivals and the next operational handoff.",
-      "createdDate": "2030-06-12",
+      "createdDate": "2027-06-09",
       "authorPersonId": "person_demo_01"
     },
     {
@@ -132,7 +132,7 @@ const planningSeed = {
       "entityType": "event",
       "entityId": "event_farewell",
       "body": "Demo briefing: confirm setup, arrivals and the next operational handoff.",
-      "createdDate": "2030-06-12",
+      "createdDate": "2027-06-09",
       "authorPersonId": "person_demo_01"
     }
   ],
