@@ -1610,9 +1610,9 @@ const DAY_OF_RESPONSIBILITIES = [
   {id:"resp_06",eventId:"event_vidhi",time:"2030-06-14T07:50:00",title:"Immediate-family arrival check",owner:"Demo Operations Team",detail:"Everyone required for photos and the opening poojas confirms their own on-time arrival."},
   {id:"resp_07",eventId:"event_vidhi",time:"2030-06-14T08:50:00",title:"Opening pooja participants ready",owner:"Demo Operations Team",detail:"Gather the participants for both sides' Ganesh Sthapan, Mandva/Mandwa and Thambli."},
   {id:"resp_08",eventId:"event_vidhi",time:"2030-06-14T09:25:00",title:"Mameru front-entrance transition",owner:"Demo Operations Team",detail:"Ensure the first Mameru group and required items are ready at the front entrance."},
-  {id:"resp_09",eventId:"event_vidhi",time:"2030-06-14T10:50:00",title:"Jordan outfit change and Varadh handoff",owner:"Demo Operations Team",detail:"Help Jordan transition so she reaches Alex's Varadh at the front entrance by 11:20 AM."},
-  {id:"resp_10",eventId:"event_vidhi",time:"2030-06-14T11:15:00",title:"Alex's Varadh group ready",owner:"Demo Operations Team",detail:"Stage Alex's side and the required ceremonial items at the front entrance."},
-  {id:"resp_11",eventId:"event_vidhi",time:"2030-06-14T12:15:00",title:"Lunch delivered to Alex & Jordan",owner:"Demo Operations Team",detail:"Bring the couple's lunch to the suite during their Haldi outfit change."},
+  {id:"resp_09",eventId:"event_vidhi",time:"2030-06-14T10:50:00",title:"Anika outfit change and Varadh handoff",owner:"Demo Operations Team",detail:"Help Anika transition so she reaches Jay's Varadh at the front entrance by 11:20 AM."},
+  {id:"resp_10",eventId:"event_vidhi",time:"2030-06-14T11:15:00",title:"Jay's Varadh group ready",owner:"Demo Operations Team",detail:"Stage Jay's side and the required ceremonial items at the front entrance."},
+  {id:"resp_11",eventId:"event_vidhi",time:"2030-06-14T12:15:00",title:"Lunch delivered to Anika & Jay",owner:"Demo Operations Team",detail:"Bring the couple's lunch to the suite during their Haldi outfit change."},
   {id:"resp_12",eventId:"event_vidhi",time:"2030-06-14T12:45:00",title:"Haldi entrance lineup",owner:"Demo Operations Team",detail:"Gather and order the bridesmaids and groomsmen for the 12:50 PM entrance."},
   {id:"resp_13",eventId:"event_sangeet",time:"2030-06-14T18:20:00",title:"Rickshaw entrance ready",owner:"Demo Operations Team",detail:"Confirm the rickshaw, entrance path, couple and music cue are ready."},
   {id:"resp_14",eventId:"event_sangeet",time:"2030-06-14T18:30:00",title:"Performance lineup",owner:"Demo Operations Team",detail:"Keep each performer near the stage before their scheduled performance."},
@@ -1627,8 +1627,8 @@ const DAY_OF_RESPONSIBILITIES = [
   {id:"resp_23",eventId:"event_wedding",time:"2030-06-15T09:50:00",title:"Ceremony pooja items at mandap",owner:"Demo Operations Team",detail:"Verify all ceremony materials are complete and placed per the Pandit's instructions."},
   {id:"resp_24",eventId:"event_wedding",time:"2030-06-15T10:20:00",title:"Processional lineup",owner:"Demo Operations Team",detail:"Arrange the demo flower party, wedding party, candle entrants and performers in timeline order."},
   {id:"resp_25",eventId:"event_wedding",time:"2030-06-15T10:20:00",title:"Entrance items distributed",owner:"Demo Operations Team",detail:"Confirm the sign, baskets, flowers and candles reach the correct people."},
-  {id:"resp_26",eventId:"event_wedding",time:"2030-06-15T10:50:00",title:"Bride entrance ready",owner:"Demo Operations Team",detail:"Gather Jordan, her brothers and mamas and confirm flowers and music are ready."},
-  {id:"resp_27",eventId:"event_wedding",time:"2030-06-15T11:00:00",title:"Passed-drink service timing",owner:"Demo Operations Team",detail:"Begin service only after Jordan is seated and do not interfere with entrances."},
+  {id:"resp_26",eventId:"event_wedding",time:"2030-06-15T10:50:00",title:"Bride entrance ready",owner:"Demo Operations Team",detail:"Gather Anika, her brothers and mamas and confirm flowers and music are ready."},
+  {id:"resp_27",eventId:"event_wedding",time:"2030-06-15T11:00:00",title:"Passed-drink service timing",owner:"Demo Operations Team",detail:"Begin service only after Anika is seated and do not interfere with entrances."},
   {id:"resp_28",eventId:"event_wedding",time:"2030-06-15T11:50:00",title:"Photo-exit flowers ready",owner:"Demo Operations Team",detail:"Distribute the flowers and stage everyone before the 11:55 AM exit."},
   {id:"resp_29",eventId:"event_wedding",time:"2030-06-15T12:00:00",title:"Group-picture coordination",owner:"Demo Operations Team",detail:"Call photo groups in numerical order and keep the next group ready."},
   {id:"resp_30",eventId:"event_wedding",time:"2030-06-15T09:50:00",title:"Marriage license and rings / jewelry custody",owner:"Demo Operations Team",detail:"Confirm who brings them, holds them during the ceremony and takes them afterward."},
@@ -1680,7 +1680,7 @@ function opsInstallBannerHtml(){
 
 function sidebarEventSpotlightHtml(){
   const event = opsThemeEvent();
-  if(!event) return `<span class="side-spotlight-kicker">The celebration</span><strong>Alex &amp; Jordan</strong>`;
+  if(!event) return `<span class="side-spotlight-kicker">The celebration</span><strong>Anika &amp; Jay</strong>`;
   return `<span class="side-spotlight-kicker">Event spotlight</span>
     <strong>${esc(event.title)}</strong>
     <span class="side-spotlight-date">${fmtDate(celebrationStart(event),{month:'short',day:'numeric'})} <span aria-hidden="true">·</span> ${fmtTime(celebrationStart(event))}</span>`;
@@ -1720,7 +1720,7 @@ function renderShell(){
       <button class="brand" id="logo-btn-desktop" aria-label="Event Ops Event Operations home">
         <span class="brand-mark" aria-hidden="true">A<span>&amp;</span>J</span>
         <span class="brand-text">
-          <span class="brand-title">Alex &amp; Jordan</span>
+          <span class="brand-title">Anika &amp; Jay</span>
           <span class="brand-sub">Event Operations</span>
         </span>
       </button>
@@ -1750,7 +1750,7 @@ function renderShell(){
         <button class="brand" id="logo-btn-mobile" aria-label="Event Ops Event Operations home">
           <span class="brand-mark" aria-hidden="true">A<span>&amp;</span>J</span>
           <span class="brand-text">
-            <span class="brand-title">Alex &amp; Jordan</span>
+            <span class="brand-title">Anika &amp; Jay</span>
             <span class="brand-sub">Event Operations</span>
           </span>
         </button>
@@ -2131,8 +2131,8 @@ const VIDHI_EVENT_ID = "event_vidhi";
 const MEHNDI_EVENT_ID = "event_mehndi";
 function vidhiSideOf(item){
   const title = (item && item.title || "").trim();
-  if(/^alex/i.test(title)) return "alex";
-  if(/^jordan/i.test(title)) return "jordan";
+  if(/^jay/i.test(title)) return "alex";
+  if(/^anika/i.test(title)) return "jordan";
   return null;
 }
 
@@ -2186,8 +2186,8 @@ function vidhiDualHeroHtml(currentEvent, tracks, actionsHtml){
       <div class="hero-big">Two Sides, Running in Parallel</div>
       <p class="hero-sub">Both sides merge at ${esc(tracks.merge.title)} · ${countdownLabel(tracks.merge.time)}</p>
       <div class="vidhi-side-grid">
-        ${vidhiSideCardHtml("Alex's Side", tracks.alex)}
-        ${vidhiSideCardHtml("Jordan's Side", tracks.jordan)}
+        ${vidhiSideCardHtml("Jay's Side", tracks.alex)}
+        ${vidhiSideCardHtml("Anika's Side", tracks.jordan)}
       </div>
       ${actionsHtml}
     </div>
@@ -2202,12 +2202,12 @@ function vidhiOpsSummaryCardHtml(items){
       <div class="section-title" style="margin-bottom:10px;">${tracks.isDual ? "Two Sides, Running in Parallel" : "Together"}</div>
       ${tracks.isDual ? `
         <div class="vidhi-side-grid">
-          ${vidhiSideCardHtml("Alex's Side", tracks.alex)}
-          ${vidhiSideCardHtml("Jordan's Side", tracks.jordan)}
+          ${vidhiSideCardHtml("Jay's Side", tracks.alex)}
+          ${vidhiSideCardHtml("Anika's Side", tracks.jordan)}
         </div>
         <p class="vidhi-merge-note">Both sides merge at ${esc(tracks.merge.title)} · ${fmtTime(tracks.merge.time)}</p>
       ` : `
-        <p class="vidhi-merge-note">Alex's and Jordan's sides merged at ${esc(tracks.merge.title)} · ${fmtTime(tracks.merge.time)}.</p>
+        <p class="vidhi-merge-note">Jay's and Anika's sides merged at ${esc(tracks.merge.title)} · ${fmtTime(tracks.merge.time)}.</p>
       `}
     </div>
   `;
