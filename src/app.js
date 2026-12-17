@@ -9,6 +9,8 @@ const LS_KEYS = {
   REAL_CLOCK: "ops_demo_v1_real_clock",   // "1" once someone explicitly chooses the real production clock
 
   DATA_OVERRIDE: "ops_demo_v1_data_override", // JSON snapshot if imported
+  ATTENTION_ACK: "ops_demo_v1_attention_ack", // alerts acknowledged or resolved in this browser (demo only)
+  DATASET_VERSION: "ops_demo_v1_dataset_version", // fictional dataset generation; a mismatch clears stale local edits
   PLANNING: "ops_demo_v1_planning",       // Planning Store: authored tasks, decisions, notes, dismissals
   PREVIEW_DAYOF: "ops_demo_v1_preview_dayof", // "1" while a manager has deliberately opted in, THIS SESSION
 
@@ -46,9 +48,12 @@ const TASKS_RESET_MIGRATION_VERSION = "2026-08-20-v1";
 
 const VENUE_TIMELINE_RESET_MIGRATION_VERSION = "2026-08-21-v1";
 
-const TIMELINE_SHEET_IMPORT_MIGRATION_VERSION = "2030-06-13-ceremony-10am-v2";
-const SIM_DATE_DEFAULT_MIGRATION_VERSION = "2030-06-15-cocktail-hour-v1";
+const TIMELINE_SHEET_IMPORT_MIGRATION_VERSION = "2027-06-10-ceremony-10am-v2";
+const SIM_DATE_DEFAULT_MIGRATION_VERSION = "2027-06-12-cocktail-hour-v1";
 const CHECKLIST_TASK_IMPORT_MIGRATION_VERSION = "2026-08-28-v1";
+// V2 moved the fictional wedding to June 10–13, 2027 so Guest and Ops describe the same weekend.
+// Local edits saved against the older dataset would mix two calendars, so they are cleared once.
+const DATASET_VERSION = "2027-unified-v3";
 
 const ALL_AUDIO_DOWNLOAD_URL = "assets/demo-audio-notice.txt";
 
@@ -119,6 +124,9 @@ const state = {
 
 
   contactsFilter: "",        // plain-text filter typed into the Contacts page's own search box
+  anchor: null,              // {eventId,itemId,title,time,offset}: the run-of-show row last opened
+  savedStamp: null,          // {type,id,at}: the record just saved, for the quiet "Saved" confirmation
+  openPhases: {},            // eventId -> [phaseId]: disclosure state kept across clock ticks and edits
   simDate: null               // temporary admin-only demo clock; null means real time
 };
 
@@ -126,6 +134,8 @@ const state = {
 const CANONICAL_SHEET_TIMELINE_ITEMS = (weddingData.timelineItems || []).map(t => JSON.parse(JSON.stringify(t)));
 
 let data = weddingData; // may be replaced by import
+/* V3: a pristine copy, because the first-visit timeline reset below rebuilds items and drops their owners. */
+const CANONICAL_ASSIGNMENTS = JSON.parse(JSON.stringify(weddingData.assignments || []));
 
 
 let planning = (typeof planningSeed !== "undefined")
@@ -384,19 +394,33 @@ function reconcileSourceTimelineItems(d, p, opts){
   return true;
 }
 function loadPersisted(){
-  
+  try{
+    if(localStorage.getItem(LS_KEYS.DATASET_VERSION) !== DATASET_VERSION){
+      [LS_KEYS.DATA_OVERRIDE, LS_KEYS.PLANNING, LS_KEYS.SIM_DATE, LS_KEYS.SIM_DATE_DEFAULT_MIGRATION, LS_KEYS.ATTENTION_ACK, "ops_demo_v3_attention_state", "ops_demo_v3_cue_done"].forEach(k=>localStorage.removeItem(k));
+      localStorage.setItem(LS_KEYS.DATASET_VERSION, DATASET_VERSION);
+    }
+  }catch(e){}
+
   if(isPreviewMode()){
     try{
+      /* ?at=2027-06-12T18:05 opens a named moment directly; Guest takes the same parameter. */
+      const at = new URLSearchParams(location.search).get("at");
+      if(at && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(at) && !Number.isNaN(new Date(at).getTime())){
+        state.simDate = new Date(at).toISOString();
+        localStorage.setItem(LS_KEYS.SIM_DATE, state.simDate);
+        localStorage.setItem(LS_KEYS.SIM_DATE_DEFAULT_MIGRATION, SIM_DATE_DEFAULT_MIGRATION_VERSION);
+        throw "applied";
+      }
       const savedDemoDate = localStorage.getItem(LS_KEYS.SIM_DATE);
       const defaultMigration = localStorage.getItem(LS_KEYS.SIM_DATE_DEFAULT_MIGRATION);
       if(defaultMigration !== SIM_DATE_DEFAULT_MIGRATION_VERSION){
-        state.simDate = "2030-06-15T18:05:00";
+        state.simDate = "2027-06-12T18:05:00";
         localStorage.setItem(LS_KEYS.SIM_DATE, state.simDate);
         localStorage.setItem(LS_KEYS.SIM_DATE_DEFAULT_MIGRATION, SIM_DATE_DEFAULT_MIGRATION_VERSION);
       } else {
-        state.simDate = savedDemoDate && !Number.isNaN(new Date(savedDemoDate).getTime()) ? savedDemoDate : "2030-06-15T18:05:00";
+        state.simDate = savedDemoDate && !Number.isNaN(new Date(savedDemoDate).getTime()) ? savedDemoDate : "2027-06-12T18:05:00";
       }
-    }catch(e){ state.simDate = "2030-06-15T18:05:00"; }
+    }catch(e){ if(e !== "applied") state.simDate = "2027-06-12T18:05:00"; }
   } else {
     state.simDate = null;
   }
@@ -453,6 +477,20 @@ function loadPersisted(){
         if(planning) persistPlanning();
       }
       localStorage.setItem(LS_KEYS.TIMELINE_SHEET_IMPORT_MIGRATION, TIMELINE_SHEET_IMPORT_MIGRATION_VERSION);
+    }
+  }catch(e){  }
+  /* V3: put back the named owners once per dataset version (visitor edits made later are kept). */
+  try{
+    if(localStorage.getItem("ops_demo_v3_owner_seed") !== DATASET_VERSION){
+      const have = new Set((data.assignments||[]).map(a=>a.id));
+      CANONICAL_ASSIGNMENTS.forEach(a=>{
+        if(have.has(a.id)) return;
+        if(a.targetType === "timelineItem" && !data.timelineItems.some(t=>t.id === a.targetId)) return;
+        if(a.targetType === "timelineItem" && (data.assignments||[]).some(x=>x.targetType === "timelineItem" && x.targetId === a.targetId && x.role === a.role)) return;
+        (data.assignments = data.assignments || []).push(JSON.parse(JSON.stringify(a)));
+      });
+      persistDataOverride();
+      localStorage.setItem("ops_demo_v3_owner_seed", DATASET_VERSION);
     }
   }catch(e){  }
 }
@@ -630,13 +668,13 @@ function includedTeamStepsLabel(count){
 
 function shownAsPartOfHtml(parent){
   if(!parent) return "";
-  return `Shown to guests as part of <span class="chip" data-open-drawer="timelineItem:${parent.id}" style="padding:4px 9px;">${esc(parent.guestTitle || parent.title)}</span>`;
+  return `Shown to guests as part of <span class="chip" data-open-drawer="timelineItem:${parent.id}" data-layout="padding-4px-9px">${esc(parent.guestTitle || parent.title)}</span>`;
 }
 
 function stepVsGuestDurationHtml(stepDur, guestDur){
   if(!stepDur) return "—";
   if(!guestDur || guestDur === stepDur) return stepDur;
-  return `This step: ${stepDur}<br><span style="color:var(--ink-faint);">Guest schedule item: ${guestDur}</span>`;
+  return `This step: ${stepDur}<br><span data-layout="color-var-ink-faint">Guest schedule item: ${guestDur}</span>`;
 }
 
 
@@ -908,10 +946,10 @@ function familyReferenceLinksHtml(){
 function eventToolsHtml(){
   const photoHtml = liveEventPhotoHtml();
   const t = now();
-  const weddingStart = new Date("2030-06-15T07:00:00");
-  const photoEnd = new Date("2030-06-15T14:00:00");
-  const receptionStart = new Date("2030-06-15T18:00:00");
-  const receptionEnd = new Date("2030-06-15T23:30:00");
+  const weddingStart = new Date("2027-06-12T07:00:00");
+  const photoEnd = new Date("2027-06-12T14:00:00");
+  const receptionStart = new Date("2027-06-12T18:00:00");
+  const receptionEnd = new Date("2027-06-12T23:30:00");
   let secondaryHtml = "";
   if(t >= weddingStart && t < photoEnd){
     const groups = COMBINED_PHOTO_GROUPS.filter(g=>g.count>0);
@@ -1073,16 +1111,16 @@ function openTasksForPerson(personId){
 const PRIORITY_RANK = { urgent:0, high:1, normal:2, low:3 };
 function priorityRank(p){ return PRIORITY_RANK[p] ?? 2; }
 function isOverdue(task){
-  return !!task.dueDate && task.status !== "done" && task.status !== "dismissed" &&
+  return !!task.dueDate && effTaskStatus(task) !== "done" && effTaskStatus(task) !== "dismissed" &&
          new Date(task.dueDate+"T23:59:59") < now();
 }
 function isBlocking(task){
-  if(task.status === "done" || task.status === "dismissed") return false;
+  if(effTaskStatus(task) === "done" || effTaskStatus(task) === "dismissed") return false;
   return task.priority === "urgent" || task.status === "blocked" || isOverdue(task);
 }
 
 function isDueSoon(task, days){
-  if(!task.dueDate || task.status === "done" || task.status === "dismissed") return false;
+  if(!task.dueDate || effTaskStatus(task) === "done" || effTaskStatus(task) === "dismissed") return false;
   const due = new Date(task.dueDate+"T23:59:59").getTime();
   const nowT = now().getTime();
   const windowMs = (days || 3) * 24*60*60*1000;
@@ -1108,8 +1146,8 @@ function allTasks(){
   if(!hasPlanning()) return [];
   return planning.tasks || [];
 }
-function openTasks(){ return allTasks().filter(t=>t.status !== "done" && t.status !== "dismissed"); }
-function doneTasks(){ return allTasks().filter(t=>t.status === "done" || t.status === "dismissed"); }
+function openTasks(){ return allTasks().filter(t=>effTaskStatus(t) !== "done" && effTaskStatus(t) !== "dismissed"); }
+function doneTasks(){ return allTasks().filter(t=>effTaskStatus(t) === "done" || effTaskStatus(t) === "dismissed"); }
 
 function planningIssues(){ return openTasks().filter(isBlocking); }
 function taskById(id){ return allTasks().find(t=>t.id === id); }
@@ -1137,7 +1175,7 @@ function planningReadiness(){
   const all = allTasks();
   return {
     total: all.length,
-    done: all.filter(t=>t.status==="done").length,
+    done: all.filter(t=>effTaskStatus(t)==="done").length,
     open: openTasks().length,
     blocking: planningIssues().length,
     daysOut: daysUntil(data.wedding.primaryDate)
@@ -1202,6 +1240,7 @@ function setAuthoredTaskStatus(id, status){
   const t = byId(planning.tasks, id);
   if(!t) return;
   t.status = status;
+  t.manualStatus = true;
   if(status === "done") t.completedAt = now().toISOString().slice(0,10);
   else delete t.completedAt;
   persistPlanning();
@@ -1255,12 +1294,14 @@ function markVendorArrived(id){
   const v = vendor(id);
   if(!v) return;
   v.checkedInAt = now().toISOString();
+  delete v.uncheckedOn;
   persistDataOverride();
 }
 function unmarkVendorArrived(id){
   const v = vendor(id);
   if(!v) return;
   v.checkedInAt = null;
+  v.uncheckedOn = localDateTimeValue(now()).slice(0,10);
   persistDataOverride();
 }
 function assignmentById(id){ return allAssignments().find(a=>a.id===id) || null; }
@@ -1293,7 +1334,9 @@ function setVendorStatus(id, status){
 function setVendorArrival(id, iso){
   const v = vendor(id);
   if(!v) return;
-  v.arrival = iso || "";
+  const e = vendorEventToday(v);
+  if(e && v.arrivals) v.arrivals[e] = iso || "";
+  else v.arrival = iso || "";
   persistDataOverride();
 }
 function setVenueAddress(id, address){
@@ -1435,9 +1478,29 @@ function missingResponsibilities(){
 }
 
 
+
+/* V3: the fictional weekend unfolds with the demo clock. Tasks, check-ins and
+   acknowledgments carry scripted times; anything a visitor changes by hand wins. */
+function effTaskStatus(t){
+  if(t.status === "done" || t.status === "dismissed" || t.manualStatus) return t.status;
+  return t.doneAt && new Date(t.doneAt).getTime() <= now().getTime() ? "done" : t.status;
+}
+function isAcknowledged(a){ return !!a.acknowledgedAt && new Date(a.acknowledgedAt).getTime() <= now().getTime(); }
+function vendorEventToday(v){
+  const ids = new Set(todaysEvents().map(e=>e.id));
+  return (v.eventIds||[]).find(id=>ids.has(id)) || null;
+}
+function vendorArrivalAt(v){ const e = vendorEventToday(v); return (e && v.arrivals && v.arrivals[e]) || v.arrival || null; }
+function vendorCheckInAt(v){
+  if(v.checkedInAt && isSameDay(new Date(v.checkedInAt), now()) && new Date(v.checkedInAt) <= now()) return v.checkedInAt;
+  if(v.uncheckedOn === localDateTimeValue(now()).slice(0,10)) return null;
+  const e = vendorEventToday(v); const c = e && v.checkIns && v.checkIns[e];
+  return c && new Date(c).getTime() <= now().getTime() ? c : null;
+}
 function vendorReadiness(v){
-  if(v.checkedInAt) return "ready";
-  if(v.arrival && now().getTime() >= new Date(v.arrival).getTime()) return "flagged";
+  if(vendorCheckInAt(v)) return "ready";
+  const at = vendorArrivalAt(v);
+  if(at && now().getTime() >= new Date(at).getTime()) return "flagged";
   return "expected";
 }
 function vendorsActiveToday(){
@@ -1594,50 +1657,50 @@ const TYPE_ICON = {
 
 
 const NAV_ITEMS = [
-  {id:"mission",   label:"Home",     icon:ICONS.mission},
-  {id:"timeline",  label:"Schedule", icon:ICONS.timeline},
-  {id:"tasks",     label:"Responsibilities", icon:ICONS.clipboard},
-  {id:"directory", label:"Contacts", icon:ICONS.directory}
+  {id:"mission",   label:"Now",      short:"Now",      icon:ICONS.mission},
+  {id:"timeline",  label:"Schedule", short:"Schedule", icon:ICONS.timeline},
+  {id:"tasks",     label:"Responsibilities", short:"Tasks", icon:ICONS.clipboard},
+  {id:"directory", label:"Contacts", short:"Contacts", icon:ICONS.directory}
 ];
 function navItems(){ return NAV_ITEMS; }
 
 
 const DAY_OF_RESPONSIBILITIES = [
-  {id:"resp_01",eventId:"event_mehndi",time:"2030-06-13T17:30:00",title:"Final venue setup check",owner:"Demo Operations Team",detail:"Confirm the tent, tables, food area, mehndi seating, specialty tables, welcome table, lights and decorations are ready."},
-  {id:"resp_03",eventId:"event_mehndi",time:"2030-06-13T21:00:00",title:"Late-guest food",owner:"Demo Operations Team",detail:"Pack food and ensure it reaches the hotel for guests arriving late."},
-  {id:"resp_04",eventId:"event_vidhi",time:"2030-06-14T04:30:00",title:"Draping aunty transportation",owner:"Demo Operations Team",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
-  {id:"resp_05",eventId:"event_vidhi",time:"2030-06-14T07:45:00",title:"Pooja items onsite",owner:"Demo Operations Team",detail:"Confirm the required pooja items for both sides are physically onsite and separated."},
-  {id:"resp_06",eventId:"event_vidhi",time:"2030-06-14T07:50:00",title:"Immediate-family arrival check",owner:"Demo Operations Team",detail:"Everyone required for photos and the opening poojas confirms their own on-time arrival."},
-  {id:"resp_07",eventId:"event_vidhi",time:"2030-06-14T08:50:00",title:"Opening pooja participants ready",owner:"Demo Operations Team",detail:"Gather the participants for both sides' Ganesh Sthapan, Mandva/Mandwa and Thambli."},
-  {id:"resp_08",eventId:"event_vidhi",time:"2030-06-14T09:25:00",title:"Mameru front-entrance transition",owner:"Demo Operations Team",detail:"Ensure the first Mameru group and required items are ready at the front entrance."},
-  {id:"resp_09",eventId:"event_vidhi",time:"2030-06-14T10:50:00",title:"Anika outfit change and Varadh handoff",owner:"Demo Operations Team",detail:"Help Anika transition so she reaches Jay's Varadh at the front entrance by 11:20 AM."},
-  {id:"resp_10",eventId:"event_vidhi",time:"2030-06-14T11:15:00",title:"Jay's Varadh group ready",owner:"Demo Operations Team",detail:"Stage Jay's side and the required ceremonial items at the front entrance."},
-  {id:"resp_11",eventId:"event_vidhi",time:"2030-06-14T12:15:00",title:"Lunch delivered to Anika & Jay",owner:"Demo Operations Team",detail:"Bring the couple's lunch to the suite during their Haldi outfit change."},
-  {id:"resp_12",eventId:"event_vidhi",time:"2030-06-14T12:45:00",title:"Haldi entrance lineup",owner:"Demo Operations Team",detail:"Gather and order the bridesmaids and groomsmen for the 12:50 PM entrance."},
-  {id:"resp_13",eventId:"event_sangeet",time:"2030-06-14T18:20:00",title:"Rickshaw entrance ready",owner:"Demo Operations Team",detail:"Confirm the rickshaw, entrance path, couple and music cue are ready."},
-  {id:"resp_14",eventId:"event_sangeet",time:"2030-06-14T18:30:00",title:"Performance lineup",owner:"Demo Operations Team",detail:"Keep each performer near the stage before their scheduled performance."},
-  {id:"resp_15",eventId:"event_sangeet",time:"2030-06-14T18:30:00",title:"Performance audio tested",owner:"Demo Operations Team",detail:"Confirm every performance MP3 is downloaded locally, labeled and tested."},
-  {id:"resp_16",eventId:"event_sangeet",time:"2030-06-14T19:55:00",title:"Skit file and participants ready",owner:"Demo Operations Team",detail:"Confirm the final skit audio and details are with the DJ and everyone is ready."},
-  {id:"resp_17",eventId:"event_sangeet",time:"2030-06-14T23:00:00",title:"Wedding décor turnover begins",owner:"Demo Operations Team",detail:"Confirm Sangeet breakdown and the overnight wedding setup begin on time."},
-  {id:"resp_18",eventId:"event_wedding",time:"2030-06-15T04:30:00",title:"Draping aunty transportation",owner:"Demo Operations Team",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
-  {id:"resp_19",eventId:"event_wedding",time:"2030-06-15T08:00:00",title:"Pandit arrival and ceremony timing",owner:"Demo Operations Team",detail:"Confirm the Pandit is onsite and verify the final ceremony timing."},
-  {id:"resp_20",eventId:"event_wedding",time:"2030-06-15T08:45:00",title:"Baraat car ready",owner:"Demo Operations Team",detail:"Confirm the car is onsite, decorated, accessible and the keys are with the correct person."},
-  {id:"resp_21",eventId:"event_wedding",time:"2030-06-15T08:45:00",title:"Baraat readiness and on-time start",owner:"Demo Operations Team",detail:"Gather the family, confirm the music cue and ensure the Baraat starts at 9:00 AM."},
-  {id:"resp_22",eventId:"event_wedding",time:"2030-06-15T09:35:00",title:"Welcome rituals ready",owner:"Demo Operations Team",detail:"Stage the participants and everything needed at the entrance."},
-  {id:"resp_23",eventId:"event_wedding",time:"2030-06-15T09:50:00",title:"Ceremony pooja items at mandap",owner:"Demo Operations Team",detail:"Verify all ceremony materials are complete and placed per the Pandit's instructions."},
-  {id:"resp_24",eventId:"event_wedding",time:"2030-06-15T10:20:00",title:"Processional lineup",owner:"Demo Operations Team",detail:"Arrange the demo flower party, wedding party, candle entrants and performers in timeline order."},
-  {id:"resp_25",eventId:"event_wedding",time:"2030-06-15T10:20:00",title:"Entrance items distributed",owner:"Demo Operations Team",detail:"Confirm the sign, baskets, flowers and candles reach the correct people."},
-  {id:"resp_26",eventId:"event_wedding",time:"2030-06-15T10:50:00",title:"Bride entrance ready",owner:"Demo Operations Team",detail:"Gather Anika, her brothers and mamas and confirm flowers and music are ready."},
-  {id:"resp_27",eventId:"event_wedding",time:"2030-06-15T11:00:00",title:"Passed-drink service timing",owner:"Demo Operations Team",detail:"Begin service only after Anika is seated and do not interfere with entrances."},
-  {id:"resp_28",eventId:"event_wedding",time:"2030-06-15T11:50:00",title:"Photo-exit flowers ready",owner:"Demo Operations Team",detail:"Distribute the flowers and stage everyone before the 11:55 AM exit."},
-  {id:"resp_29",eventId:"event_wedding",time:"2030-06-15T12:00:00",title:"Group-picture coordination",owner:"Demo Operations Team",detail:"Call photo groups in numerical order and keep the next group ready."},
-  {id:"resp_30",eventId:"event_wedding",time:"2030-06-15T09:50:00",title:"Marriage license and rings / jewelry custody",owner:"Demo Operations Team",detail:"Confirm who brings them, holds them during the ceremony and takes them afterward."},
-  {id:"resp_31",eventId:"event_reception",time:"2030-06-15T19:00:00",title:"Guest seating and ballroom closure",owner:"Demo Operations Team",detail:"Help guests find seats and confirm everyone is seated before entrances."},
-  {id:"resp_32",eventId:"event_reception",time:"2030-06-15T19:20:00",title:"Reception entrance lineup",owner:"Demo Operations Team",detail:"Arrange every entrance participant in order and coordinate the music cues."},
-  {id:"resp_33",eventId:"event_reception",time:"2030-06-15T20:00:00",title:"Cake ready for cutting",owner:"Demo Operations Team",detail:"Confirm the cake, knife, plates, photographer and venue team are ready after the first dance."},
-  {id:"resp_34",eventId:"event_reception",time:"2030-06-15T20:10:00",title:"Speakers and dancers on deck",owner:"Demo Operations Team",detail:"Keep the next speaker or performer ready without interrupting the program."},
-  {id:"resp_35",eventId:"event_reception",time:"2030-06-15T19:20:00",title:"Reception audio backup tested",owner:"Demo Operations Team",detail:"Confirm entrance, dance and performance audio is downloaded locally and tested."},
-  {id:"resp_36",eventId:"event_reception",time:"2030-06-15T23:00:00",title:"Décor pickup",owner:"Demo Operations Team",detail:"Confirm which items are removed, retained or returned."}
+  {id:"resp_01",eventId:"event_mehndi",time:"2027-06-10T17:30:00",title:"Final venue setup check",owner:"Lata Mehra",detail:"Confirm the tent, tables, food area, mehndi seating, specialty tables, welcome table, lights and decorations are ready."},
+  {id:"resp_03",eventId:"event_mehndi",time:"2027-06-10T21:00:00",title:"Late-guest food",owner:"Isha Patel",detail:"Pack food and ensure it reaches the hotel for guests arriving late."},
+  {id:"resp_04",eventId:"event_vidhi",time:"2027-06-11T04:30:00",title:"Draping aunty transportation",owner:"Aarav Shah",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
+  {id:"resp_05",eventId:"event_vidhi",time:"2027-06-11T07:45:00",title:"Pooja items onsite",owner:"Sunita Shah & Lata Mehra",detail:"Confirm the required pooja items for both sides are physically onsite and separated."},
+  {id:"resp_06",eventId:"event_vidhi",time:"2027-06-11T07:50:00",title:"Immediate-family arrival check",owner:"Sunita Shah",detail:"Everyone required for photos and the opening poojas confirms their own on-time arrival."},
+  {id:"resp_07",eventId:"event_vidhi",time:"2027-06-11T08:50:00",title:"Opening pooja participants ready",owner:"Sunita Shah & Lata Mehra",detail:"Gather the participants for both sides' Ganesh Sthapan, Mandva/Mandwa and Thambli."},
+  {id:"resp_08",eventId:"event_vidhi",time:"2027-06-11T09:25:00",title:"Mameru front-entrance transition",owner:"Sunita Shah",detail:"Ensure the first Mameru group and required items are ready at the front entrance."},
+  {id:"resp_09",eventId:"event_vidhi",time:"2027-06-11T10:50:00",title:"Anika’s outfit change before the Varadh",owner:"Meera Joshi",detail:"Help Anika transition so she reaches Jay's Varadh at the front entrance by 11:20 AM."},
+  {id:"resp_10",eventId:"event_vidhi",time:"2027-06-11T11:15:00",title:"Jay's Varadh group ready",owner:"Kabir Shah",detail:"Stage Jay's side and the required ceremonial items at the front entrance."},
+  {id:"resp_11",eventId:"event_vidhi",time:"2027-06-11T12:15:00",title:"Lunch delivered to Anika & Jay",owner:"Isha Patel",detail:"Bring the couple's lunch to the suite during their Haldi outfit change."},
+  {id:"resp_12",eventId:"event_vidhi",time:"2027-06-11T12:45:00",title:"Haldi entrance lineup",owner:"Meera Joshi",detail:"Gather and order the bridesmaids and groomsmen for the 12:50 PM entrance."},
+  {id:"resp_13",eventId:"event_sangeet",time:"2027-06-11T18:20:00",title:"Rickshaw entrance ready",owner:"Anjali Rao",detail:"Confirm the rickshaw, entrance path, couple and music cue are ready."},
+  {id:"resp_14",eventId:"event_sangeet",time:"2027-06-11T18:30:00",title:"Performance lineup",owner:"Anjali Rao",detail:"Keep each performer near the stage before their scheduled performance."},
+  {id:"resp_15",eventId:"event_sangeet",time:"2027-06-11T18:30:00",title:"Performance audio tested",owner:"Dev Rao",detail:"Confirm every performance MP3 is downloaded locally, labeled and tested."},
+  {id:"resp_16",eventId:"event_sangeet",time:"2027-06-11T19:55:00",title:"Skit file and participants ready",owner:"Anjali Rao",detail:"Confirm the final skit audio and details are with the DJ and everyone is ready."},
+  {id:"resp_17",eventId:"event_sangeet",time:"2027-06-11T23:00:00",title:"Wedding décor turnover begins",owner:"Kiran Bose",detail:"Confirm Sangeet breakdown and the overnight wedding setup begin on time."},
+  {id:"resp_18",eventId:"event_wedding",time:"2027-06-12T04:30:00",title:"Draping aunty transportation",owner:"Aarav Shah",detail:"Pick her up and bring her to the hotel by 5:00 AM."},
+  {id:"resp_19",eventId:"event_wedding",time:"2027-06-12T08:00:00",title:"Pandit arrival and ceremony timing",owner:"Maya Pillai",detail:"Confirm the Pandit is onsite and verify the final ceremony timing."},
+  {id:"resp_20",eventId:"event_wedding",time:"2027-06-12T08:45:00",title:"Baraat car ready",owner:"Aarav Shah",detail:"Confirm the car is onsite, decorated, accessible and the keys are with the correct person."},
+  {id:"resp_21",eventId:"event_wedding",time:"2027-06-12T08:45:00",title:"Baraat readiness and on-time start",owner:"Aarav Shah",detail:"Gather the family, confirm the music cue and ensure the Baraat starts at 9:00 AM."},
+  {id:"resp_22",eventId:"event_wedding",time:"2027-06-12T09:35:00",title:"Welcome rituals ready",owner:"Raj Mehra",detail:"Stage the participants and everything needed at the entrance."},
+  {id:"resp_23",eventId:"event_wedding",time:"2027-06-12T09:50:00",title:"Ceremony pooja items at mandap",owner:"Maya Pillai",detail:"Verify all ceremony materials are complete and placed per the Pandit's instructions."},
+  {id:"resp_24",eventId:"event_wedding",time:"2027-06-12T10:20:00",title:"Processional lineup",owner:"Maya Pillai",detail:"Arrange the flower girls, wedding party, candle entrants and performers in timeline order."},
+  {id:"resp_25",eventId:"event_wedding",time:"2027-06-12T10:20:00",title:"Entrance items distributed",owner:"Maya Pillai",detail:"Confirm the sign, baskets, flowers and candles reach the correct people."},
+  {id:"resp_26",eventId:"event_wedding",time:"2027-06-12T10:50:00",title:"Bride entrance ready",owner:"Meera Joshi",detail:"Gather Anika, her brothers and mamas and confirm flowers and music are ready."},
+  {id:"resp_27",eventId:"event_wedding",time:"2027-06-12T11:00:00",title:"Passed-drink service timing",owner:"Kiran Bose",detail:"Begin service only after Anika is seated and do not interfere with entrances."},
+  {id:"resp_28",eventId:"event_wedding",time:"2027-06-12T11:50:00",title:"Photo-exit flowers ready",owner:"Priya Nair",detail:"Distribute the flowers and stage everyone before the 11:55 AM exit."},
+  {id:"resp_29",eventId:"event_wedding",time:"2027-06-12T12:00:00",title:"Group-picture coordination",owner:"Priya Nair",detail:"Call photo groups in numerical order and keep the next group ready."},
+  {id:"resp_30",eventId:"event_wedding",time:"2027-06-12T09:50:00",title:"Marriage license and rings / jewelry custody",owner:"Maya Pillai",detail:"Confirm who brings them, holds them during the ceremony and takes them afterward."},
+  {id:"resp_31",eventId:"event_reception",time:"2027-06-12T19:00:00",title:"Guest seating and ballroom closure",owner:"Naina Gupta",detail:"Help guests find seats and confirm everyone is seated before entrances."},
+  {id:"resp_32",eventId:"event_reception",time:"2027-06-12T19:20:00",title:"Reception entrance lineup",owner:"Rohan Mehta",detail:"Arrange every entrance participant in order and coordinate the music cues."},
+  {id:"resp_33",eventId:"event_reception",time:"2027-06-12T20:00:00",title:"Cake ready for cutting",owner:"Rohan Mehta",detail:"Confirm the cake, knife, plates, photographer and venue team are ready after the first dance."},
+  {id:"resp_34",eventId:"event_reception",time:"2027-06-12T20:10:00",title:"Speakers and dancers on deck",owner:"Rohan Mehta",detail:"Keep the next speaker or performer ready without interrupting the program."},
+  {id:"resp_35",eventId:"event_reception",time:"2027-06-12T19:20:00",title:"Reception audio backup tested",owner:"Dev Rao",detail:"Confirm entrance, dance and performance audio is downloaded locally and tested."},
+  {id:"resp_36",eventId:"event_reception",time:"2027-06-12T23:00:00",title:"Décor pickup",owner:"Kiran Bose",detail:"Confirm which items are removed, retained or returned."}
 ];
 
 
@@ -1688,57 +1751,57 @@ function sidebarEventSpotlightHtml(){
 
 function demoClockControlHtml(scope){
   const suffix = scope === "mobile" ? "-mobile" : "";
-  const open = scope === "desktop" && state.simDate ? " open" : "";
-  return `<details class="demo-clock-control" data-demo-clock-scope="${scope}"${open}>
-    <summary><span class="demo-badge-dot" aria-hidden="true"></span><span>Try the Demo Clock<small>${state.simDate ? `${fmtDate(now(),{month:'short',day:'numeric'})} · ${fmtTime(now())}` : 'Choose an event moment'}</small></span><span class="demo-clock-chevron" aria-hidden="true">⌄</span></summary>
-    <p class="demo-clock-hint">Jump through the events to see live schedules, tasks, and seating change.</p>
+  const cur = state.simDate ? localDateTimeValue(now()) : "";
+  return `<details class="demo-clock-control" data-demo-clock-scope="${scope}">
+    <summary><span class="demo-badge-dot" aria-hidden="true"></span><span>Demo clock<small>${state.simDate ? `${fmtDate(now(),{weekday:'short',month:'short',day:'numeric'})} · ${fmtTime(now())}` : 'Choose an event moment'}</small></span><span class="demo-clock-chevron" aria-hidden="true">⌄</span></summary>
+    <p class="demo-clock-hint">Jump to a moment of the weekend. Guest has the same list.</p>
     <div class="demo-clock-panel">
-      <label for="demo-clock-preset${suffix}">Jump to</label>
-      <select id="demo-clock-preset${suffix}" data-demo-clock-preset>
+      <div class="demo-moments">${OPS_DEMO_MOMENTS.map(p=>`<button type="button" class="demo-moment ${p.value===cur?'is-on':''}" data-demo-at="${p.value}"><span>${esc(p.group)}</span>${esc(p.label)}</button>`).join("")}</div>
+      <label for="demo-clock-preset${suffix}" class="visually-hidden">Jump to</label>
+      <select id="demo-clock-preset${suffix}" data-demo-clock-preset class="visually-hidden" tabindex="-1" aria-hidden="true">
         <option value="">Choose a moment…</option>
-        <option value="2030-06-13T18:15">Mehndi · 6:15 PM</option>
-        <option value="2030-06-14T10:00">Vidhi · 10:00 AM</option>
-        <option value="2030-06-14T19:30">Sangeet · 7:30 PM</option>
-        <option value="2030-06-15T10:15">Wedding · 10:15 AM</option>
-        <option value="2030-06-15T12:05">Photo Groups · 12:05 PM</option>
-        <option value="2030-06-15T18:05">Cocktail Hour · 6:05 PM</option>
-        <option value="2030-06-15T19:10">Reception Seating · 7:10 PM</option>
-        <option value="2030-06-15T20:10">Reception Program · 8:10 PM</option>
+        ${OPS_DEMO_MOMENTS.map(p=>`<option value="${p.value}">${esc(p.label)}</option>`).join("")}
       </select>
-      <label for="demo-clock-custom${suffix}">Custom date &amp; time</label>
+      <label for="demo-clock-custom${suffix}">Or pick a date and time</label>
       <input id="demo-clock-custom${suffix}" data-demo-clock-custom type="datetime-local" value="${localDateTimeValue(now())}">
-      <div class="demo-clock-actions"><button class="btn btn-sm" data-demo-clock-apply>Apply</button><button class="btn btn-sm" data-demo-clock-live>Real Time</button></div>
+      <div class="demo-clock-actions"><button class="btn btn-sm" data-demo-clock-apply>Apply</button><button class="btn btn-sm" data-demo-clock-live>Real time</button></div>
+      ${guestMomentLink()}
     </div>
   </details>`;
 }
 
+function clockShellHtml(where){
+  const cls = where === "top" ? "clock-strip is-topbar" : "clock-strip";
+  return isPreviewMode()
+    ? `<button type="button" class="${cls} is-demo" data-clock-strip data-v3-demo aria-haspopup="dialog">${clockStripHtml()}</button>`
+    : `<div class="${cls}" data-clock-strip aria-live="off">${clockStripHtml()}</div>`;
+}
 function renderShell(){
   const app = document.getElementById("app");
   app.className = opsThemeClass();
   app.innerHTML = `
     <nav class="sidebar" aria-label="Main navigation">
-      <button class="brand" id="logo-btn-desktop" aria-label="Event Ops Event Operations home">
-        <span class="brand-mark" aria-hidden="true">A<span>&amp;</span>J</span>
+      <button class="brand" id="logo-btn-desktop">
+        <span class="brand-mark seal" aria-hidden="true">AJ</span>
         <span class="brand-text">
           <span class="brand-title">Anika &amp; Jay</span>
           <span class="brand-sub">Event Operations</span>
         </span>
       </button>
-      <div class="side-wedding-date">June 13–16, 2030</div>
+      <div class="side-wedding-date">June 10–13, 2027</div>
+      ${clockShellHtml("side")}
+      <div class="return-slot" data-return-slot>${returnChipHtml()}</div>
       <section class="side-event-spotlight" id="side-event-spotlight" aria-label="Event spotlight">${sidebarEventSpotlightHtml()}</section>
-        ${isPreviewMode() ? `
-        ${demoClockControlHtml("desktop")}
-        ` : ""}
       <div class="side-nav-heading">Your event guide</div>
       ${navItems().map(n=>`
-        <button class="side-btn ${state.view===n.id?'active':''}" data-nav="${n.id}" aria-label="${esc(n.label)}" ${state.view===n.id?'aria-current="page"':''}>
+        <button class="side-btn ${state.view===n.id?'active':''}" data-nav="${n.id}" ${state.view===n.id?'aria-current="page"':''}>
           <span class="side-nav-icon" aria-hidden="true">${n.icon}</span>
-          <span class="side-nav-copy"><span>${n.label}</span><small aria-hidden="true">${({mission:'What’s happening now',timeline:'Every moment, in order',tasks:'Who’s doing what',directory:'Find your people'})[n.id]||''}</small></span>
+          <span class="side-nav-copy"><span>${n.label}</span><small aria-hidden="true">${({mission:'What’s happening now',timeline:'Every activity, in order',tasks:'Who’s doing what',directory:'Family, vendors, venues'})[n.id]||''}</small></span>
           <span class="side-nav-arrow" aria-hidden="true">›</span>
         </button>
       `).join("")}
-      <button class="search-pill side-search" id="global-search-btn" aria-label="Search everything">
-        ${ICONS.search}<span>Search everything</span><span class="kbd">⌘K</span>
+      <button class="search-pill side-search" id="global-search-btn" aria-keyshortcuts="Meta+K Control+K">
+        ${ICONS.search}<span>Search everything</span><span class="kbd" aria-hidden="true">⌘K</span>
       </button>
       <div class="side-footer">
 
@@ -1747,19 +1810,20 @@ function renderShell(){
     </nav>
     <div class="app-main">
       <div class="topbar">
-        <button class="brand" id="logo-btn-mobile" aria-label="Event Ops Event Operations home">
-          <span class="brand-mark" aria-hidden="true">A<span>&amp;</span>J</span>
+        <button class="brand" id="logo-btn-mobile">
+          <span class="brand-mark seal" aria-hidden="true">AJ</span>
           <span class="brand-text">
             <span class="brand-title">Anika &amp; Jay</span>
             <span class="brand-sub">Event Operations</span>
-          </span>
+          </span><span class="visually-hidden">, home</span>
         </button>
+        ${clockShellHtml("top")}
         <div class="topbar-actions">
           <button class="icon-btn" id="global-search-btn-mobile" aria-label="Search everything">${ICONS.search}</button>
           <button class="icon-btn" id="manage-wedding-btn-mobile" aria-label="Manage Wedding">${ICONS.settings}</button>
         </div>
       </div>
-      ${isPreviewMode() ? `<div class="mobile-demo-clock">${demoClockControlHtml("mobile")}</div>` : ""}
+      <div class="mobile-clock-row return-slot" data-return-slot>${returnChipHtml()}</div>
       ${opsInstallBannerHtml()}
       <main id="view-mission" class="view"></main>
       <main id="view-timeline" class="view"></main>
@@ -1769,8 +1833,8 @@ function renderShell(){
     </div>
     <nav class="bottom-nav" aria-label="Bottom navigation">
       ${NAV_ITEMS.map(n=>`
-        <button class="nav-btn ${state.view===n.id ? 'active':''}" data-nav="${n.id}" aria-label="${esc(n.label)}" ${state.view===n.id?'aria-current="page"':''}>
-          <span class="mobile-nav-icon" aria-hidden="true">${n.icon}</span><span>${n.label.split(' ')[0]}</span>
+        <button class="nav-btn ${state.view===n.id ? 'active':''}" data-nav="${n.id}" ${state.view===n.id?'aria-current="page"':''}>
+          <span class="mobile-nav-icon" aria-hidden="true">${n.icon}</span><span>${n.short}</span>
         </button>
       `).join("")}
     </nav>
@@ -1809,6 +1873,7 @@ function wireShellEvents(){
   const search2 = document.getElementById("global-search-btn-mobile");
   if(search1) search1.addEventListener("click", openSearch);
   if(search2) search2.addEventListener("click", openSearch);
+  document.querySelectorAll("[data-v3-demo]").forEach(b=>b.addEventListener("click", ()=>v3OpenDemo(b)));
   function setDemo(value){
     if(!value) return;
     const d = new Date(value);
@@ -1824,6 +1889,7 @@ function wireShellEvents(){
     const apply = clock.querySelector("[data-demo-clock-apply]");
     const live = clock.querySelector("[data-demo-clock-live]");
     if(preset) preset.addEventListener("change",()=>setDemo(preset.value));
+    clock.querySelectorAll("[data-demo-at]").forEach(b=>b.addEventListener("click",()=>setDemo(b.getAttribute("data-demo-at"))));
     if(apply) apply.addEventListener("click",()=>setDemo(custom.value));
     if(live) live.addEventListener("click",()=>{
       state.simDate = null;
@@ -1866,6 +1932,17 @@ function renderActiveView(){
     document.getElementById("view-manage").classList.add("active");
     renderManageWedding();
   }
+  /* Every view gets one level-one heading; views whose design has no
+     visible title get a hidden one named after the tab. */
+  const active = document.querySelector(".view.active");
+  if(active && !active.querySelector("h1")){
+    const n = NAV_ITEMS.find(x=>x.id === state.view);
+    active.insertAdjacentHTML("afterbegin", `<h1 class="visually-hidden">${esc(n ? n.label : "Manage the wedding")}</h1>`);
+  }
+  syncOpsHash();
+  updateClockStrip();
+  updateReturnChip();
+  applyMeters(document); applyFaces(document);
 }
 
 function openManageWedding(){
@@ -1891,12 +1968,12 @@ function renderManageLanding(el){
 
   el.innerHTML = `
     <div class="section-head"><span class="section-title">Manage Wedding</span></div>
-    <p style="font-size:12.5px; color:var(--ink-faint); margin:-6px 0 16px;">Advanced tools — not shown to Guests, and not part of the everyday Home/Schedule/Tasks/Contacts flow.</p>
+    <p data-layout="font-size-12-5px-color-var-ink-faint-margin">Advanced tools — not shown to Guests, and not part of the everyday Home/Schedule/Tasks/Contacts flow.</p>
 
     <div class="section">
       <div class="drawer-section-title">Event Workspaces</div>
       <div class="studio-events-grid">
-        ${sortedEvents.map(e=>`<div class="studio-event-card clickable" data-mw-event="${e.id}">
+        ${sortedEvents.map(e=>`<div class="studio-event-card clickable" data-event-palette="${e.id}" data-mw-event="${e.id}">
           <div class="studio-event-card-date">${fmtDate(e.startTime,{month:'short',day:'numeric'})}</div>
           <div class="studio-event-card-title">${esc(e.title)}</div>
         </div>`).join("")}
@@ -1905,16 +1982,16 @@ function renderManageLanding(el){
 
     <div class="section">
       <div class="drawer-section-title">Directory</div>
-      <p style="font-size:12.5px; color:var(--ink-faint); margin-bottom:10px;">The full entity directory — People, Teams, Vendors, Venues, and Contacts.</p>
+      <p data-layout="font-size-12-5px-color-var-ink-faint-margin-3">The full entity directory — People, Teams, Vendors, Venues, and Contacts.</p>
       <button class="btn btn-block" id="mw-directory-btn">${ICONS.directory} Browse Full Directory</button>
     </div>
 
     <div class="section">
       <div class="drawer-section-title">Data &amp; Backup</div>
-      <div style="display:flex; flex-direction:column; gap:10px;">
+      <div data-layout="display-flex-flex-direction-column-gap-10px">
         <button class="btn btn-block" id="mw-export-btn">Export Backup (JSON)</button>
         <button class="btn btn-block" id="mw-import-btn">Import Backup</button>
-        <input type="file" id="mw-import-file" accept="application/json" style="display:none;">
+        <input type="file" id="mw-import-file" accept="application/json" data-layout="display-none">
       </div>
     </div>
 
@@ -1994,6 +2071,7 @@ function renderMissionControl(){
 
   
   if(phase === "week"){ renderDayOfHome(el); return; }
+  if(phase === "planning"){ renderPlanningHomeV3(el); return; }
 
   const alerts = computeAlerts().sort((a,b)=>severityRank(a.severity)-severityRank(b.severity));
   const heroHtml = phase === "planning" ? heroPlanning(alerts) : heroPostWedding();
@@ -2002,10 +2080,9 @@ function renderMissionControl(){
   el.innerHTML = `
     ${heroHtml}
     ${eventToolsHtml()}
-    ${state.planningMode ? renderMissionPlanningPanelHtml() : ""}
   `;
-
-  if(state.planningMode) wireMissionPlanningPanelEvents(el);
+  /* V3: after the wedding there are no upcoming responsibilities, so the
+     V2 "Next responsibilities" panel (always empty here) is left out. */
   wireDrawerTriggers(el);
 }
 
@@ -2013,9 +2090,9 @@ function renderMissionControl(){
 function taskWhyLabel(t){
   if(t.status === "blocked") return "Blocked";
   if(t.priority === "urgent") return "Urgent";
-  const overdue = t.dueDate && t.status!=="done" && new Date(t.dueDate+"T23:59:59") < now();
+  const overdue = t.dueDate && effTaskStatus(t)!=="done" && new Date(t.dueDate+"T23:59:59") < now();
   if(overdue) return "Overdue";
-  const dueToday = t.dueDate && t.status!=="done" && isSameDay(new Date(t.dueDate+"T12:00:00"), now());
+  const dueToday = t.dueDate && effTaskStatus(t)!=="done" && isSameDay(new Date(t.dueDate+"T12:00:00"), now());
   if(dueToday) return "Due today";
   return "Open";
 }
@@ -2038,33 +2115,6 @@ function renderTeamFocusRow(t){
   `;
 }
 
-
-
-function renderMissionPlanningPanelHtml(){
-  const upcoming = DAY_OF_RESPONSIBILITIES.filter(r=>new Date(r.time)>=now()).sort((a,b)=>new Date(a.time)-new Date(b.time)).slice(0,3);
-
-  return `
-    <div class="section mission-planning-panel">
-      <div class="section-head">
-        <span class="section-title">Next Responsibilities</span>
-      </div>
-      ${upcoming.length
-        ? `<div class="card"><div class="responsibility-list compact">${upcoming.map(r=>`<div class="responsibility-card" data-event-palette="${r.eventId}"><div class="responsibility-time">${fmtDate(r.time,{month:'short',day:'numeric'})}<br>${fmtTime(r.time)}</div><div class="responsibility-copy"><div class="responsibility-title">${esc(r.title)}</div><div class="responsibility-owner"><span>OWNER</span> ${esc(r.owner)}</div></div></div>`).join("")}</div></div>`
-        : `<div class="card empty-state"><div class="empty-state-icon">${ICONS.checkCircle}</div><p>No upcoming responsibilities.</p></div>`}
-      <button class="btn btn-block" style="margin-top:14px;" data-mission-view-tasks>${ICONS.clipboard} View Responsibilities</button>
-    </div>
-  `;
-}
-function wireMissionPlanningPanelEvents(el){
-  const btn = el.querySelector("[data-mission-view-tasks]");
-  if(btn) btn.addEventListener("click", ()=>{
-    state.view = "tasks";
-    state.taskScopeId = null;
-    state.taskScopeReturnsToHub = false;
-    renderShell();
-    renderActiveView();
-  });
-}
 
 
 function heroPlanning(alerts){
@@ -2105,18 +2155,18 @@ function renderDayOfTransportCard(){
     <div class="section">
       <div class="section-head"><span class="section-title">Transportation</span></div>
       <div class="card">
-        <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; flex-wrap:wrap;">
+        <div data-layout="display-flex-justify-content-space-between-a">
           <div>
-            <div style="font-weight:700; font-size:15px;">${esc(transportationLabel(t))}</div>
-            <div style="font-size:13px; color:var(--ink-dim); margin-top:4px;">Departs ${fmtTime(t.departureTime)} · ${countdownLabel(t.departureTime)}${t.arrivalTime ? " · arrives ~" + fmtTime(t.arrivalTime) : ""}</div>
+            <div data-layout="font-weight-700-font-size-15px">${esc(transportationLabel(t))}</div>
+            <div data-layout="font-size-13px-color-var-ink-dim-margin-top">Departs ${fmtTime(t.departureTime)} · ${countdownLabel(t.departureTime)}${t.arrivalTime ? " · arrives ~" + fmtTime(t.arrivalTime) : ""}</div>
           </div>
           <span class="status-pill ${lm.cls}"><span class="status-dot"></span>${lm.label}</span>
         </div>
-        ${t.lifecycle === "draft" ? `<p style="font-size:12.5px; color:var(--yellow); margin-top:10px;">Not yet confirmed — treat the schedule as tentative.</p>` : ""}
-        ${driver ? `<div style="font-size:13px; color:var(--ink-dim); margin-top:10px;">Driver / vendor: ${esc(driver)}</div>` : ""}
-        ${t.capacity ? `<div style="font-size:12.5px; color:var(--ink-faint); margin-top:2px;">Capacity ${t.capacity}</div>` : ""}
-        ${returnLeg ? `<div style="font-size:12.5px; color:var(--ink-faint); margin-top:8px;">Return departs ${fmtTime(returnLeg.departureTime)}</div>` : ""}
-        <div class="tl-actions" style="margin-top:12px;">
+        ${t.lifecycle === "draft" ? `<p data-layout="font-size-12-5px-color-var-yellow-margin-top">Not yet confirmed — treat the schedule as tentative.</p>` : ""}
+        ${driver ? `<div data-layout="font-size-13px-color-var-ink-dim-margin-top-10">Driver / vendor: ${esc(driver)}</div>` : ""}
+        ${t.capacity ? `<div data-layout="font-size-12-5px-color-var-ink-faint-margin-11">Capacity ${t.capacity}</div>` : ""}
+        ${returnLeg ? `<div data-layout="font-size-12-5px-color-var-ink-faint-margin-12">Return departs ${fmtTime(returnLeg.departureTime)}</div>` : ""}
+        <div class="tl-actions" data-layout="margin-top-12px">
           <button class="btn btn-sm" data-open-drawer="transportation:${t.id}">View Details</button>
           ${driverPhone ? `` : ""}
         </div>
@@ -2199,7 +2249,7 @@ function vidhiOpsSummaryCardHtml(items){
   if(!tracks) return "";
   return `
     <div class="card vidhi-track-card ${tracks.isDual?'':'is-merged'}">
-      <div class="section-title" style="margin-bottom:10px;">${tracks.isDual ? "Two Sides, Running in Parallel" : "Together"}</div>
+      <div class="section-title" data-layout="margin-bottom-10px">${tracks.isDual ? "Two Sides, Running in Parallel" : "Together"}</div>
       ${tracks.isDual ? `
         <div class="vidhi-side-grid">
           ${vidhiSideCardHtml("Jay's Side", tracks.alex)}
@@ -2211,27 +2261,6 @@ function vidhiOpsSummaryCardHtml(items){
       `}
     </div>
   `;
-}
-
-
-function renderDayOfHome(el){
-  const liveItem = currentLiveItem();
-  const nextItem = nextUpcomingItem();
-  const liveEvent = liveItem ? null : currentLiveEvent(); // event-level fallback — see currentLiveEvent()
-  const currentEvent = liveItem ? ev(liveItem.eventId) : (liveEvent || todaysEvents()[0] || null);
-
-  el.innerHTML = `
-    ${heroDayOf(liveItem, nextItem, currentEvent, liveEvent)}
-    ${eventToolsHtml()}
-    ${renderDayOfTransportCard()}
-  `;
-
-  el.querySelectorAll("[data-goto]").forEach(b=>b.addEventListener("click", ()=>{
-    const g = b.getAttribute("data-goto");
-    if(g === "timeline"){ state.timelineEventId = null; state.view="timeline"; renderShell(); renderActiveView(); }
-  }));
-  el.querySelectorAll("[data-call]").forEach(b=>b.addEventListener("click", (e)=>{ e.stopPropagation(); window.location.href = telHref(b.getAttribute("data-call")); }));
-  wireDrawerTriggers(el);
 }
 
 
@@ -2318,13 +2347,13 @@ function renderTodaysAssignments(container, assignments){
     const who = assigneeOf(a);
     const label = entityLabel(a.targetType, a.targetId);
     const done = !!a.completedAt;
-    const ack = !!a.acknowledgedAt;
+    const ack = isAcknowledged(a);
     const stateLabel = done ? "Done" : (ack ? "Acknowledged" : "Not yet acknowledged");
     return `<div class="card clickable" data-open-drawer="${a.targetType}:${a.targetId}">
       <div class="alert-row">
         <div class="alert-icon ${done?'status-green':(ack?'status-blue':'status-gray')}">${done?ICONS.checkCircle:ICONS.clipboard}</div>
-        <div style="flex:1; min-width:0;">
-          <div class="alert-text">${who ? esc(who.name) : "Unknown"} <span class="arole role-${esc(a.role)}" style="margin-left:4px;">${esc(roleMeta(a.role).label)}</span></div>
+        <div data-layout="flex-1-min-width-0">
+          <div class="alert-text">${who ? esc(who.name) : "Unknown"} <span class="arole role-${esc(a.role)}" data-layout="margin-left-4px">${esc(roleMeta(a.role).label)}</span></div>
           <div class="alert-sub">${esc(label||"")} · ${esc(stateLabel)}</div>
         </div>
       </div>
@@ -2351,7 +2380,7 @@ function renderVendorReadinessGrid(container, list){
       <div class="vcard-body">
         <div class="vcard-name">${esc(v.name)}</div>
         <div class="vcard-role">${esc(v.type)}</div>
-        <div class="vcard-meta">${v.arrival ? "Arrives " + fmtTime(v.arrival) : "Arrival time TBD"} · ${esc(v.contactName||"")}</div>
+        <div class="vcard-meta">${vendorArrivalAt(v) ? "Arrives " + fmtTime(vendorArrivalAt(v)) : "Arrival time TBD"} · ${esc(v.contactName||"")}</div>
       </div>
       <span class="status-pill ${rm.cls}"><span class="status-dot"></span>${rm.label}</span>
     </div>`;
@@ -2380,11 +2409,11 @@ function renderOperationalStatus(container){
   missing.events.forEach(e=>rows.push({severity:"red", text:`${e.title} has no operations lead`, sub:"No team, no named primary", targetType:"event", targetId:e.id}));
 
   container.innerHTML = `
-    <div class="grid cols-3" style="margin-bottom:14px;">
+    <div class="grid cols-3" data-layout="margin-bottom-14px">
       ${stats.map(s=>`
-        <div class="card" style="text-align:center;">
-          <div style="font-size:22px; font-weight:800; ${s.warn?'color:var(--yellow);':''}">${esc(s.value)}</div>
-          <div style="font-size:11px; color:var(--ink-faint); text-transform:uppercase; letter-spacing:.05em; font-weight:600; margin-top:4px;">${s.label}</div>
+        <div class="card" data-layout="text-align-center">
+          <div data-layout="${s.warn?'font-size-22px-font-weight-800-color-var-yel':'font-size-22px-font-weight-800'}">${esc(s.value)}</div>
+          <div data-layout="font-size-11px-color-var-ink-faint-text-tran">${s.label}</div>
         </div>
       `).join("")}
     </div>
@@ -2416,20 +2445,20 @@ function heroPostWedding(){
   return `
     <div class="hero">
       <div class="hero-eyebrow is-archive">Archive</div>
-      <div class="hero-big">${esc(data.wedding.coupleNames)} — Officially Married</div>
-      <p class="hero-sub">Every wedding event is complete. Here's the archive.</p>
+      <h1 class="hero-big">${esc(data.wedding.coupleNames)} are married</h1>
+      <p class="hero-sub">All six events are complete. The schedule, contacts and notes stay here for thank-you cards and vendor follow-ups.</p>
       <div class="hero-rows">
         <div class="hero-row">
           <div class="hero-row-icon">${ICONS.checkCircle}</div>
           <div class="hero-row-text">
-            <div class="hero-row-label">Events Completed</div>
+            <div class="hero-row-label">Events completed</div>
             <div class="hero-row-value">${data.events.length} of ${data.events.length}</div>
           </div>
         </div>
         <div class="hero-row">
           <div class="hero-row-icon">${ICONS.clipboard}</div>
           <div class="hero-row-text">
-            <div class="hero-row-label">Final Notes</div>
+            <div class="hero-row-label">Planning</div>
             <div class="hero-row-value">${planningReadiness().done} of ${planningReadiness().total} planning items closed</div>
           </div>
         </div>
@@ -2473,7 +2502,7 @@ function renderTimelineItemRow(item, opts){
   const isCrossed = timelineItemIsAutoCrossed(item);
   const needsOwner = viewer !== "public" && item.requiresAssignment && !primaryAssignmentOf("timelineItem", item.id);
   const attentionCue = needsOwner
-    ? `<span class="tl-aud" style="color:var(--yellow); border-color:rgba(250,204,21,0.3);">Needs owner</span>`
+    ? `<span class="tl-aud" data-layout="color-var-yellow-border-color-rgba-250-204-2">Needs owner</span>`
     : "";
   return `
     <div class="tl-item is-${eff} ${isCrossed?'is-auto-crossed':''} kind-${esc(item.kind||'other')} ${isChild?'is-child':''}" data-tl-id="${item.id}">
@@ -2576,58 +2605,40 @@ function concurrentTimelineGroups(items){
   return groups;
 }
 
-function renderOpsRunSheetRow(item){
-  const eff = effectiveStatus(item);
-  const meta = statusMeta(eff);
-  const isCrossed = timelineItemIsAutoCrossed(item);
-  const assignment = primaryAssignmentOf("timelineItem", item.id);
-  const assignedTo = assignment ? assigneeOf(assignment) : null;
-  const needsOwner = item.requiresAssignment && !assignment;
-  const cue = needsOwner ? "Needs owner" : "";
-  return `
-    <div class="tl-item ops-run-row is-${eff} ${isCrossed?'is-auto-crossed':''}" data-tl-id="${item.id}">
-      <div class="tl-card ops-run-card clickable" data-open-drawer="timelineItem:${item.id}">
-        <div class="ops-run-main">
-          <div class="tl-title">${esc(item.title)}</div>
-          ${assignedTo ? `<div class="ops-run-owner">${ICONS.users} ${esc(assignedTo.name)}</div>` : ""}
-          ${cue ? `<div class="ops-run-cue">${esc(cue)}</div>` : ""}
-        </div>
-        <div class="ops-run-state">
-          ${eff !== "upcoming" ? `<span class="status-pill ${meta.cls}"><span class="status-dot"></span>${meta.label}</span>` : ""}
-          <span class="tl-chevron" aria-hidden="true">${ICONS.chevron}</span>
-        </div>
-      </div>
-    </div>`;
-}
+function renderOpsRunSheetRow(item, parallel){ return opsRowHtml(item, {parallel}); }
 
-function renderOpsPhase(phase, open){
+function renderOpsPhase(phase, open, cues, nowState){
   const complete = phase.items.filter(i=>effectiveStatus(i)==="complete").length;
   const current = phase.items.filter(i=>effectiveStatus(i)==="current").length;
-  const groups = concurrentTimelineGroups(phase.items);
   const firstTime = displayTimeLabel(phase.items[0]);
   const statusText = current ? "Happening now" : (complete===phase.items.length ? "Completed" : `${phase.items.length-complete} remaining`);
+  const entries = [
+    ...phase.items.map((it, i)=>({kind:"item", t:new Date(it.time).getTime(), order:i, it})),
+    ...(cues||[]).map((c, i)=>({kind:"cue", t:new Date(c.time).getTime(), order:1000+i, c}))
+  ].sort((a,b)=> a.kind === b.kind && a.kind === "item" ? a.order-b.order : (a.t-b.t) || (a.order-b.order));
+  const nowMs = now().getTime();
+  let prevLabel = null;
+  const rows = entries.map(en=>{
+    let line = "";
+    if(nowState && nowState.pending && en.t > nowMs){ line = nowLineHtml(); nowState.pending = false; }
+    if(en.kind === "cue"){ prevLabel = null; return line + cueRowHtml(en.c); }
+    const label = displayTimeLabel(en.it);
+    const parallel = label === prevLabel;
+    prevLabel = label;
+    return line + renderOpsRunSheetRow(en.it, parallel);
+  }).join("");
   return `
     <details class="ops-phase ${current?'is-current':''} ${complete===phase.items.length?'is-complete':''}" ${open?'open':''} data-ops-phase="${phase.id}">
       <summary class="ops-phase-summary">
-        <span class="ops-phase-marker">${complete===phase.items.length ? ICONS.checkCircle : ICONS.timeline}</span>
+        <span class="ops-phase-marker" aria-hidden="true">${complete===phase.items.length ? "✓" : current ? "●" : "○"}</span>
         <span class="ops-phase-heading">
           <span class="ops-phase-title">${esc(phase.label)}</span>
-          <span class="ops-phase-time">Starts ${esc(firstTime)} · ${phase.items.length} ${phase.items.length===1?'activity':'activities'}</span>
+          <span class="ops-phase-time">${esc(firstTime)} · ${phase.items.length} ${phase.items.length===1?'activity':'activities'}${cues && cues.length ? ` · ${cues.length} to do` : ""}</span>
         </span>
-        <span class="ops-phase-status">${esc(statusText)}</span>
-        <span class="ops-phase-disclosure">${ICONS.chevron}</span>
+        <span class="ops-phase-status"><span class="phase-meter" aria-hidden="true"><span data-p="${(complete/phase.items.length*100).toFixed(1)}%"></span></span><span class="phase-count">${complete}/${phase.items.length}</span> ${esc(statusText)}</span>
+        <span class="ops-phase-disclosure" aria-hidden="true">${ICONS.chevron}</span>
       </summary>
-      <div class="ops-phase-body">
-        ${groups.map(group=>`
-          <div class="ops-time-group ${group.items.length>1?'is-parallel':''}">
-            <div class="ops-time-column">
-              <span class="ops-time-label">${esc(group.label)}</span>
-              ${group.items.length>1 ? `<span class="ops-parallel-label">${group.items.length} parallel</span>` : ""}
-            </div>
-            <div class="ops-time-items">${group.items.map(renderOpsRunSheetRow).join("")}</div>
-          </div>
-        `).join("")}
-      </div>
+      <div class="ops-phase-body run-table">${rows}</div>
     </details>`;
 }
 
@@ -2635,26 +2646,43 @@ function renderOpsFocusStrip(items){
   const current = items.find(i=>effectiveStatus(i)==="current");
   const upcoming = items.find(i=>effectiveStatus(i)==="upcoming");
   if(current){
-    return `<div class="ops-focus-strip"><span class="ops-focus-live">Now</span><b>${esc(current.title)}</b>${upcoming ? `<span class="ops-focus-next">Next: ${esc(upcoming.title)} at ${esc(displayTimeLabel(upcoming))}</span>` : ""}</div>`;
+    /* V3: previous, now and next as three short lines; the full list sits below. */
+    const sorted = items.slice().sort((a,b)=>new Date(a.time)-new Date(b.time));
+    const prev = sorted.filter(i=>effectiveStatus(i)==="complete").pop();
+    const line = (cls, label, it)=>`<button type="button" class="v3-pcn ${cls}" data-open-drawer="timelineItem:${it.id}"><span class="v3-pcn-label">${label}</span><span class="v3-pcn-time">${esc(displayTimeLabel(it))}</span><span class="v3-pcn-title">${esc(it.title)}</span><span class="v3-pcn-who">${esc(firstName(ownerLabelFor(it).text))}</span></button>`;
+    return `<div class="v3-focus">${prev ? line("is-prev", "Before", prev) : ""}${line("is-now", "Now", current)}${upcoming ? line("is-next", "Next", upcoming) : ""}
+      <button type="button" class="v3-btn v3-jump" data-jump-now>Jump to current activity</button></div>`;
   }
   if(upcoming){
-    return `<div class="ops-focus-strip"><span class="ops-focus-live is-next">Next</span><b>${esc(upcoming.title)}</b><span class="ops-focus-next">${esc(displayTimeLabel(upcoming))}</span></div>`;
+    return `<div class="ops-focus-strip"><span class="ops-focus-live is-next">○ Next</span><b>${esc(upcoming.title)}</b><span class="ops-focus-next">${esc(displayTimeLabel(upcoming))}</span></div>`;
   }
-  return `<div class="ops-focus-strip is-complete">${ICONS.checkCircle}<b>Event schedule complete</b></div>`;
+  return `<div class="ops-focus-strip is-complete"><span class="ops-focus-live is-done">✓ Done</span><b>Event schedule complete</b></div>`;
 }
 
 function renderOpsRunSheet(eventId, items){
   const phases = timelinePhasesForEvent(eventId, items);
   const activeIndex = phases.findIndex(p=>p.items.some(i=>effectiveStatus(i)==="current"));
   const firstIncompleteIndex = phases.findIndex(p=>p.items.some(i=>effectiveStatus(i)!=="complete"));
-  
-  const eventIsCurrent = currentLiveEvent()?.id === eventId;
+  const eventIsCurrent = currentLiveEvent()?.id === eventId || items.some(i=>effectiveStatus(i)==="current");
   const defaultOpenIndex = eventIsCurrent
     ? (activeIndex>=0 ? activeIndex : (firstIncompleteIndex>=0 ? firstIncompleteIndex : Math.max(0, phases.length-1)))
     : -1;
+  const remembered = state.openPhases[eventId];
+  /* Responsibility cues sit inside the phase whose time window holds them. */
+  const cues = responsibilitiesForEvent(eventId);
+  const starts = phases.map(p=>p.from == null ? null : Math.min(...p.items.map(i=>new Date(i.time).getTime())));
+  const cueMap = phases.map(()=>[]);
+  cues.forEach(c=>{
+    const ct = new Date(c.time).getTime();
+    let idx = starts.findIndex(x=>x != null);
+    starts.forEach((st,i)=>{ if(st != null && ct >= st) idx = i; });
+    if(idx >= 0) cueMap[idx].push(c);
+  });
+  const nowState = {pending: eventIsCurrent};
   return `<div class="ops-run-sheet" id="tl-full-list">
     ${renderOpsFocusStrip(items)}
-    <div class="ops-phase-list">${phases.map((phase,index)=>renderOpsPhase(phase,index===defaultOpenIndex)).join("")}</div>
+    <div class="run-head" aria-hidden="true"><span>Time</span><span>Activity</span><span>Assigned to</span><span>Status</span></div>
+    <div class="ops-phase-list">${phases.map((phase,index)=>renderOpsPhase(phase, remembered ? remembered.includes(phase.id) : index===defaultOpenIndex, cueMap[index], nowState)).join("")}</div>
   </div>`;
 }
 
@@ -2699,7 +2727,7 @@ function renderActiveVendors(container){
       <div class="vcard-body">
         <div class="vcard-name">${esc(v.name)}</div>
         <div class="vcard-role">${esc(v.type)}</div>
-        <div class="vcard-meta">${v.arrival ? "Arrives " + fmtTime(v.arrival) : "Arrival time TBD"} · ${esc(v.contactName||"")}</div>
+        <div class="vcard-meta">${vendorArrivalAt(v) ? "Arrives " + fmtTime(vendorArrivalAt(v)) : "Arrival time TBD"} · ${esc(v.contactName||"")}</div>
       </div>
       <div class="vcard-actions">
         ${v.phone ? `` : ""}
@@ -2720,7 +2748,7 @@ function renderAlertsList(container, alerts){
     <div class="card ${a.targetType ? 'clickable':''}" ${a.targetType && a.targetId ? `data-open-drawer="${a.targetType}:${a.targetId}"`:''}>
       <div class="alert-row">
         <div class="alert-icon ${clsFor(a.severity)}">${iconFor(a.severity)}</div>
-        <div style="flex:1; min-width:0;">
+        <div data-layout="flex-1-min-width-0">
           <div class="alert-text">${esc(a.text)}</div>
           ${a.sub ? `<div class="alert-sub">${esc(a.sub)}</div>` : ""}
         </div>
@@ -2778,7 +2806,7 @@ function renderTimelineEventPicker(el){
       <a class="btn" href="${esc(ALL_AUDIO_DOWNLOAD_URL)}" download="demo-audio-notice.txt">${ICONS.music} Demo audio information</a>
     </div>
     ${[...dayGroups.entries()].map(([day, dayEvents])=>`
-      <div class="section-head" style="margin-top:18px;"><span class="section-title" style="font-size:14px; color:var(--ink-dim);">${esc(fmtDate(day+"T12:00:00",{weekday:'long', month:'long', day:'numeric'}))}</span></div>
+      <div class="section-head v3-day-head"><h2 class="section-title v3-group-title">${esc(fmtDate(day+"T12:00:00",{weekday:'long', month:'long', day:'numeric'}))}</h2></div>
       <div class="studio-events-grid timeline-event-grid">
         ${dayEvents.map(e=>{
           const isLive = liveEventId === e.id;
@@ -2797,6 +2825,7 @@ function renderTimelineEventPicker(el){
     state.timelineEventId = b.getAttribute("data-timeline-open-event");
     applyOpsTheme();
     renderTimeline();
+    syncOpsHash();
     window.scrollTo(0, 0);
   }));
 }
@@ -2810,31 +2839,38 @@ function renderTimelineForEvent(el, eventObj){
   const listHtml = renderOpsRunSheet(eventObj.id, items);
 
   
-  const addBtn = `<button class="btn ${items.length?'btn-sm':'btn-primary'}" style="${items.length?'':'margin-top:12px;'}" data-open-drawer="newTimelineItem:${eventObj.id}">${ICONS.calendar} Add Timeline Item</button>`;
+  const addBtn = `<button class="btn ${items.length?'btn-sm':'btn-primary'}" data-layout="${items.length?'default':'margin-top-12px'}" data-open-drawer="newTimelineItem:${eventObj.id}">${ICONS.calendar} Add an activity</button>`;
   const body = items.length
-    ? `<div style="margin-bottom:10px;">${addBtn}</div>${listHtml}`
+    ? `${listHtml}<div class="v3-add-row">${addBtn}</div>`
     : `<div class="card empty-state"><div class="empty-state-icon">${ICONS.calendar}</div><p>Timeline not added yet.</p>${addBtn}</div>`;
 
   el.innerHTML = `
     <button class="studio-back" data-timeline-back>${ICONS.chevron} Back to all events</button>
     <div class="event-theme-banner">
       <div class="event-theme-banner-copy">
-        <span class="event-theme-kicker">Event run of show</span>
+        <span class="event-theme-kicker">Schedule</span>
         <h1>${esc(eventObj.title)}</h1>
         <span class="event-theme-date">${fmtDate(eventObj.startTime,{weekday:'long', month:'long', day:'numeric'})} · Celebration starts ${fmtTime(celebrationStart(eventObj))}</span>
       </div>
     </div>
-    ${eventObj.id === "event_wedding" ? `<div class="card" style="margin-bottom:16px"><h2>Wedding Ceremony</h2><a class="btn btn-sm" href="assets/ceremony-guide.html" target="_blank" rel="noopener">View Ceremony Brochure ↗</a> <button class="btn btn-sm" type="button" data-open-drawer="photoGroups:">View Wedding Photo Groups</button></div>` : ""}
-    ${eventObj.id === "event_reception" ? `<div class="card reception-seating-shortcut"><h2>Reception Seating</h2><div class="reception-seating-actions"><a class="btn btn-sm" href="assets/reception-floor-plan.svg" target="_blank" rel="noopener" aria-label="View reception layout in a new tab">View Layout ↗</a><button class="btn btn-sm" type="button" data-open-seating="true">Find a Table</button></div></div>` : ""}
+    ${eventObj.id === "event_wedding" ? `<div class="v3-event-links"><a class="v3-btn" href="assets/ceremony-guide.html" target="_blank" rel="noopener">Ceremony guide ↗</a><button class="v3-btn" type="button" data-open-drawer="photoGroups:">Photo groups</button></div>` : ""}
+    ${eventObj.id === "event_reception" ? `<div class="v3-event-links"><button class="v3-btn" type="button" data-open-seating="true">Find a table</button><a class="v3-btn" href="assets/reception-floor-plan.svg" target="_blank" rel="noopener" aria-label="Hall layout, opens in a new tab">Hall layout ↗</a></div>` : ""}
     ${eventObj.id === VIDHI_EVENT_ID ? vidhiOpsSummaryCardHtml(items) : ""}
     ${body}
   `;
   el.querySelector("[data-timeline-back]").addEventListener("click", ()=>{
+    const from = state.timelineEventId;
     state.timelineEventId = null;
     applyOpsTheme();
     renderTimeline();
+    syncOpsHash();
     window.scrollTo(0, 0);
+    el.querySelector(`[data-timeline-open-event="${CSS.escape(from)}"]`)?.focus({preventScroll:false});
   });
+  el.querySelectorAll("details.ops-phase").forEach(d=>d.addEventListener("toggle", ()=>{
+    state.openPhases[eventObj.id] = [...el.querySelectorAll("details.ops-phase")].filter(x=>x.open).map(x=>x.getAttribute("data-ops-phase"));
+  }));
+  el.querySelectorAll("[data-jump-now]").forEach(b=>b.addEventListener("click", jumpToNow));
   wireDrawerTriggers(el);
 }
 
@@ -2909,7 +2945,7 @@ function renderContacts(){
   el.innerHTML = `
     <div class="section-head"><span class="section-title">Contacts</span></div>
     ${familyReferenceLinksHtml()}
-    <input class="pinput" id="contacts-search" type="text" placeholder="Search contacts…" value="${esc(state.contactsFilter||"")}" style="margin-bottom:16px;">
+    <input class="pinput" id="contacts-search" type="text" placeholder="Search contacts…" aria-label="Search contacts" value="${esc(state.contactsFilter||"")}">
     <div id="contacts-groups"></div>
   `;
   const groupsEl = document.getElementById("contacts-groups");
@@ -2920,7 +2956,7 @@ function renderContacts(){
     if(!items.length) return ""; // never render an empty category
     return `
       <div class="section contacts-group" id="dir-sec-${g.id}">
-        <div class="section-head"><span class="section-title" style="font-size:14px; color:var(--ink-dim);">${esc(g.label)}</span></div>
+        <div class="section-head"><h2 class="section-title v3-group-title">${esc(g.label)}</h2></div>
         <div class="subgrid">${items.map(it=>contactRowHtml(kind, it)).join("")}</div>
       </div>
     `;
@@ -2973,8 +3009,8 @@ function renderDirectory(el){
         </div>
         <span class="dir-chev">${ICONS.chevron}</span>
       </div>
-      <div class="card" id="advdir-sec-${sec.id}" style="display:none;">
-        <div class="section-title" style="margin-bottom:10px;">${sec.label}</div>
+      <div class="card" id="advdir-sec-${sec.id}" data-layout="display-none">
+        <div class="section-title" data-layout="margin-bottom-10px">${sec.label}</div>
         <div class="subgrid">${renderDirectoryItems(sec.id, sec.items())}</div>
       </div>
     `;
@@ -2983,7 +3019,7 @@ function renderDirectory(el){
     b.addEventListener("click", ()=>{
       const id = b.getAttribute("data-dir-open");
       const secEl = document.getElementById("advdir-sec-"+id);
-      const isOpen = secEl.style.display !== "none";
+      const isOpen = getComputedStyle(secEl).display !== "none";
       document.querySelectorAll('[id^="advdir-sec-"]').forEach(s=>s.style.display="none");
       secEl.style.display = isOpen ? "none" : "block";
       if(!isOpen) secEl.scrollIntoView({behavior:'smooth', block:'nearest'});
@@ -3001,7 +3037,7 @@ function renderDirectoryItems(sectionId, items){
         return `<div class="card clickable vcard" data-open-drawer="person:${it.id}">
           <div class="avatar">${initials(it.name)}</div>
           <div class="vcard-body"><div class="vcard-name">${esc(it.name)}</div><div class="vcard-role">${esc(it.role)}</div>
-          ${teamNames.length ? `<div class="vcard-meta">${esc(teamNames.join(", "))}</div>` : (isTbd ? `<div class="vcard-meta" style="color:var(--yellow);">Team TBD</div>` : "")}</div>
+          ${teamNames.length ? `<div class="vcard-meta">${esc(teamNames.join(", "))}</div>` : (isTbd ? `<div class="vcard-meta" data-layout="color-var-yellow">Team TBD</div>` : "")}</div>
         </div>`;
       }
       case "teams": {
@@ -3034,7 +3070,7 @@ function renderDirectoryItems(sectionId, items){
       }
       default: return "";
     }
-  }).join("") || `<div class="empty-state" style="grid-column:1/-1;">Nothing here yet.</div>`;
+  }).join("") || `<div class="empty-state" data-layout="grid-column-1-1">Nothing here yet.</div>`;
 }
 
 
@@ -3116,6 +3152,8 @@ function wireDrawerTriggers(scope){
       
       const raw = el.getAttribute("data-open-drawer");
       const cut = raw.indexOf(":");
+      if(!document.getElementById("drawer").classList.contains("open")) drawerReturnFocus = el;
+      if(raw.startsWith("timelineItem:") && el.closest("#view-timeline")) setAnchorFromItem(raw.slice(cut+1));
       openDrawer(raw.slice(0, cut), raw.slice(cut+1));
     });
   });
@@ -3138,6 +3176,10 @@ function openDrawer(type, id){
   wirePlanningDrawer(drawer, type, id);
   wireDayOfDrawer(drawer, type, id);
   wireBriefToggle(drawer, ()=>openDrawer(type, id));
+  const st = state.savedStamp;
+  if(st && st.type === type && st.id === id && Date.now() - st.at < 4000){
+    drawer.querySelector(".drawer-close-row")?.insertAdjacentHTML("afterend", `<p class="drawer-saved" role="status"><span aria-hidden="true">✓</span> Saved in this browser</p>`);
+  }
   drawer.querySelectorAll("[data-drawer-nav]").forEach(b=>b.addEventListener("click", ()=>{
     const g = b.getAttribute("data-drawer-nav");
     
@@ -3167,7 +3209,15 @@ function closeDrawer(){
   document.getElementById("drawer-overlay").classList.remove("open");
   
   drawer.setAttribute("aria-hidden", "true");
-  if(document.activeElement && drawer.contains(document.activeElement)) document.activeElement.blur();
+  const hadFocus = document.activeElement && drawer.contains(document.activeElement);
+  if(hadFocus) document.activeElement.blur();
+  /* Like closing the Gallery viewer: focus returns to what opened it, or to
+     the same run-of-show row if the sheet was re-rendered underneath. */
+  if(hadFocus || drawerReturnFocus){
+    if(drawerReturnFocus && drawerReturnFocus.isConnected) drawerReturnFocus.focus({preventScroll:true});
+    else if(state.anchor && state.view === "timeline") document.querySelector(`#view-timeline [data-tl-id="${CSS.escape(state.anchor.itemId)}"] .ops-run-card`)?.focus({preventScroll:true});
+  }
+  drawerReturnFocus = null;
 }
 
 
@@ -3197,7 +3247,7 @@ function drawerRow(label, value){
   return `<div class="drawer-row"><span class="drawer-row-label">${esc(label)}</span><span class="drawer-row-value">${value}</span></div>`;
 }
 function chipsFor(items){
-  if(!items.length) return `<p style="color:var(--ink-faint); font-size:13.5px;">None linked yet.</p>`;
+  if(!items.length) return `<p data-layout="color-var-ink-faint-font-size-13-5px">None linked yet.</p>`;
   return `<div class="drawer-chip-row">${items.join("")}</div>`;
 }
 
@@ -3212,7 +3262,7 @@ function notesComposerHtml(type, id){
   const notes = notesFor(type, id);
   let html = notes.length
     ? notes.map(n=>`<div class="pnote"><div class="pnote-body">${esc(n.body)}</div><div class="pnote-meta">${esc(n.createdDate)}</div></div>`).join("")
-    : `<p style="color:var(--ink-faint); font-size:13px;">No notes yet.</p>`;
+    : `<p data-layout="color-var-ink-faint-font-size-13px">No notes yet.</p>`;
   if(hasPlanning() && state.planningMode){
     html += `<div class="pnote-add"><input class="pinput" id="note-input" type="text" placeholder="Add a note…"><button class="btn btn-sm" id="note-save">Add</button></div>`;
   }
@@ -3224,8 +3274,8 @@ function planningContextHtml(type, id){
   const tasks = sortTasks(tasksForEntity(type, id));
   let html = `<div class="drawer-section">
     <div class="drawer-section-title">Related Tasks</div>
-    ${tasks.length ? `<div class="pgroup-list">${tasks.map(renderTaskRow).join("")}</div>` : `<p style="color:var(--ink-faint); font-size:13px;">Nothing outstanding here.</p>`}
-    <button class="btn btn-sm" style="margin-top:10px;" data-open-drawer="newTask:${type}:${id}">+ Add task</button>
+    ${tasks.length ? `<div class="pgroup-list">${tasks.map(renderTaskRow).join("")}</div>` : `<p data-layout="color-var-ink-faint-font-size-13px">Nothing outstanding here.</p>`}
+    <button class="btn btn-sm" data-layout="margin-top-10px" data-open-drawer="newTask:${type}:${id}">+ Add task</button>
   </div>`;
   if(!PLANNING_NOTES_OWNED_ELSEWHERE.has(type)){
     html += `<div class="drawer-section">
@@ -3272,7 +3322,7 @@ function baseDrawerContent(type, id){
 
 function targetChip(a){
   const label = entityLabel(a.targetType, a.targetId);
-  if(!label) return '<span style="color:var(--ink-faint);">Unknown</span>';
+  if(!label) return '<span data-layout="color-var-ink-faint">Unknown</span>';
   return `<span class="chip" data-open-drawer="${a.targetType}:${a.targetId}">${esc(label)}</span>`;
 }
 
@@ -3282,7 +3332,7 @@ function renderResponsibility(a){
   const timeLabel = item ? " · " + displayTimeLabel(item) : "";
   const dayOf = operationalControlsActive(); // WEDDING-DAY SAFETY: real controls, gated (see helper)
   const done = !!a.completedAt;
-  const ack = !!a.acknowledgedAt;
+  const ack = isAcknowledged(a);
   const actionsHtml = (dayOf && a.via === null || dayOf && a.via === undefined) ? `
     <div class="aresp-actions">
       ${!ack && !done ? `<button class="btn btn-sm" data-ack-assignment="${a.id}">Acknowledge</button>` : ""}
@@ -3336,10 +3386,10 @@ function drawerVendor(v){
   const sections = [
     {title:"Current Context", html:
       drawerRow("Working today?", workingToday ? "Yes" : "No") +
-      drawerRow("Arrival / setup", v.arrival ? fmtDateTimeShort(v.arrival) : '<span style="color:var(--yellow);">Not confirmed</span>') +
-      (dayOf ? drawerRow("Checked in", v.checkedInAt ? fmtTime(v.checkedInAt) : '<span style="color:var(--yellow);">Not yet</span>') : "") +
+      drawerRow("Arrival / setup", vendorArrivalAt(v) ? fmtDateTimeShort(vendorArrivalAt(v)) : '<span data-layout="color-var-yellow">Not confirmed</span>') +
+      (dayOf ? drawerRow("Checked in", vendorCheckInAt(v) ? fmtTime(vendorCheckInAt(v)) : '<span data-layout="color-var-yellow">Not yet</span>') : "") +
       drawerRow("Related event", nextEvent ? esc(nextEvent.title) : "—") +
-      drawerRow("Point of contact", liaison ? assigneeChip(liaison) : '<span style="color:var(--yellow);">Not named yet</span>')
+      drawerRow("Point of contact", liaison ? assigneeChip(liaison) : '<span data-layout="color-var-yellow">Not named yet</span>')
     },
     {title:"Timeline Responsibilities", html: chipsFor(items.map(i=>`<span class="chip" data-open-drawer="timelineItem:${i.id}">${esc(i.title)} · ${fmtTime(i.time)}</span>`))},
     {title:"Contact", html: drawerRow("Contact", esc(v.contactName||"—")) + (v.phone ? drawerRow("Phone", esc(v.phone)) : "") +
@@ -3350,14 +3400,14 @@ function drawerVendor(v){
         <option value="pending" ${v.status!=="confirmed"?"selected":""}>Contract Pending</option>
         <option value="confirmed" ${v.status==="confirmed"?"selected":""}>Confirmed</option>
       </select>
-      <label class="presolve-label" style="margin-top:14px;">Arrival / setup time</label>
-      <input class="pinput" id="vendor-edit-arrival" type="datetime-local" value="${toLocalInputValue(v.arrival)}">
-      <label class="presolve-label" style="margin-top:14px;">Point of contact (liaison)</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Arrival / setup time</label>
+      <input class="pinput" id="vendor-edit-arrival" type="datetime-local" value="${toLocalInputValue(vendorArrivalAt(v))}">
+      <label class="presolve-label" data-layout="margin-top-14px">Point of contact (liaison)</label>
       <select class="pinput" id="vendor-edit-liaison">
         <option value="">Not named yet</option>
         ${data.people.map(p=>`<option value="${p.id}" ${liaison && liaison.assigneeId===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}
       </select>
-      <button class="btn btn-primary btn-block" id="vendor-edit-save" style="margin-top:14px;">Save Details</button>
+      <button class="btn btn-primary btn-block" id="vendor-edit-save" data-layout="margin-top-14px">Save Details</button>
     `}
   ];
   const actions = [
@@ -3366,7 +3416,7 @@ function drawerVendor(v){
     `<button class="btn" data-drawer-nav="timeline">${ICONS.timeline} View Responsibilities</button>`
   ];
   if(dayOf){
-    actions.push(v.checkedInAt
+    actions.push(vendorCheckInAt(v)
       ? `<button class="btn" id="vendor-unarrive">Undo Check-In</button>`
       : `<button class="btn btn-primary" id="vendor-arrive">Mark Arrived</button>`);
   }
@@ -3386,7 +3436,7 @@ function drawerPerson(p){
   const tasks = hasPlanning() && state.planningMode ? sortTasks(openTasksForPerson(p.id)) : [];
   const nextResp = [...items, ...dayResponsibilities].sort((a,b)=>new Date(a.time)-new Date(b.time)).find(i=>new Date(i.time) >= now());
   const isTbd = (p.teamIds||[]).length===0 && /TBD/i.test(p.notes||"");
-  const membershipLabel = teams.length ? teams.map(t=>esc(t.name)).join(", ") : (isTbd ? '<span style="color:var(--yellow);">TBD</span>' : "Not applicable");
+  const membershipLabel = teams.length ? teams.map(t=>esc(t.name)).join(", ") : (isTbd ? '<span data-layout="color-var-yellow">TBD</span>' : "Not applicable");
   const emergency = contactOf("contact_emergency");
   const dayOf = operationalControlsActive(); // WEDDING-DAY SAFETY: real controls, gated (see helper)
 
@@ -3404,13 +3454,13 @@ function drawerPerson(p){
       drawerRow("Team membership", membershipLabel)
   });
   sections.push({title:"Responsibilities", html: resp.length || dayResponsibilities.length
-      ? resp.map(renderResponsibility).join("") + dayResponsibilities.map(r=>`<div class="responsibility-card" data-event-palette="${r.eventId}"><div class="responsibility-time">${fmtDate(r.time,{month:"short",day:"numeric"})}<br>${fmtTime(r.time)}</div><div class="responsibility-copy"><div class="responsibility-title">${esc(r.title)}</div><div class="responsibility-owner"><span>OWNER</span> ${esc(r.owner)}</div><div class="responsibility-detail">${esc(r.detail)}</div></div></div>`).join("")
-      : `<p style="color:var(--ink-faint); font-size:13px;">Nothing individually assigned — team ownership covers them for now.</p>`});
+      ? resp.map(renderResponsibility).join("") + dayResponsibilities.map(r=>`<div class="responsibility-card" data-event-palette="${r.eventId}"><div class="responsibility-time">${fmtDate(r.time,{month:"short",day:"numeric"})}<br>${fmtTime(r.time)}</div><div class="responsibility-copy"><div class="responsibility-title">${esc(r.title)}</div><div class="responsibility-owner"><span>Assigned to</span> ${esc(r.owner)}</div><div class="responsibility-detail">${esc(r.detail)}</div></div></div>`).join("")
+      : `<p data-layout="color-var-ink-faint-font-size-13px">Nothing individually assigned — team ownership covers them for now.</p>`});
   if(dayOf){
     const coord = coordinatesWithFor(p.id);
     sections.push({title:"Coordinate With", html: coord.length
       ? chipsFor(coord.map(c=>`<span class="chip" data-open-drawer="${c.type}:${c.id}">${esc(c.name)}</span>`))
-      : `<p style="color:var(--ink-faint); font-size:13px;">Nobody else is tied to the same responsibilities right now.</p>`});
+      : `<p data-layout="color-var-ink-faint-font-size-13px">Nobody else is tied to the same responsibilities right now.</p>`});
   }
   sections.push({title: "Schedule", html: briefTimelineSection(items, todayItems)});
   sections.push({title:"Related Vendors", html: chipsFor(vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}</span>`))});
@@ -3421,7 +3471,7 @@ function drawerPerson(p){
   sections.push({title:"Emergency Contact", html: emergency
     ? drawerRow(emergency.role, esc(emergency.name))
     : "—"});
-  sections.push({title:"Notes", html: p.notes ? `<p style="font-size:13.5px; color:var(--ink-dim);">${esc(p.notes)}</p>` : `<p style="color:var(--ink-faint); font-size:13.5px;">No notes.</p>`});
+  sections.push({title:"Notes", html: p.notes ? `<p data-layout="font-size-13-5px-color-var-ink-dim">${esc(p.notes)}</p>` : `<p data-layout="color-var-ink-faint-font-size-13-5px">No notes.</p>`});
 
   return drawerShell(TYPE_ICON.person, p.name, esc(p.role),
     sections,
@@ -3444,14 +3494,14 @@ function drawerTeam(t){
   return drawerShell(TYPE_ICON.team, t.name, esc(t.mission),
     [
       {title:"Current Context", html:
-        drawerRow("Members", members.length ? String(members.length) : '<span style="color:var(--yellow);">0 — empty roster</span>') +
+        drawerRow("Members", members.length ? String(members.length) : '<span data-layout="color-var-yellow">0 — empty roster</span>') +
         drawerRow("Next responsibility", nextResp ? esc(nextResp.title)+" · "+fmtTime(nextResp.time) : "None scheduled")
       },
       {title:"Duties", html: `<div class="drawer-chip-row">${(t.duties||[]).map(d=>`<span class="chip">${esc(d)}</span>`).join("")}</div>`},
       {title:"Responsibilities", html:
         (teamOnly.length ? teamOnly.map(renderResponsibility).join("") : "") +
-        (viaMembers.length ? `<p style="font-size:11px; color:var(--ink-faint); font-weight:700; text-transform:uppercase; letter-spacing:.06em; margin:${teamOnly.length?'12px':'0'} 0 7px;">Individually, by member</p>${viaMembers.map(renderResponsibility).join("")}` : "") +
-        (!teamOnly.length && !viaMembers.length ? `<p style="color:var(--ink-faint); font-size:13px;">Nothing individually assigned yet.</p>` : "")
+        (viaMembers.length ? `<p data-layout="${teamOnly.length?'font-size-11px-color-var-ink-faint-font-weig':'font-size-11px-color-var-ink-faint-font-weig-31'}">Individually, by member</p>${viaMembers.map(renderResponsibility).join("")}` : "") +
+        (!teamOnly.length && !viaMembers.length ? `<p data-layout="color-var-ink-faint-font-size-13px">Nothing individually assigned yet.</p>` : "")
       },
       {title:"Members", html: chipsFor(members.map(m=>`<span class="chip" data-open-drawer="person:${m.id}">${esc(m.name)}</span>`))},
       {title:"Schedule", html: briefTimelineSection(items, todayItems)}
@@ -3479,7 +3529,7 @@ function drawerEvent(e){
     <div class="drawer-event-meta">
       <span>${fmtDate(e.startTime,{weekday:'long',month:'long',day:'numeric'})}</span>
       <span>${fmtTime(e.startTime)} – ${fmtTime(e.endTime)}</span>
-      ${venue ? `<span class="chip" data-open-drawer="venue:${venue.id}" style="padding:3px 9px;">${esc(venue.name)}</span>` : '<span style="color:var(--yellow);">Venue TBD</span>'}
+      ${venue ? `<span class="chip" data-open-drawer="venue:${venue.id}" data-layout="padding-3px-9px">${esc(venue.name)}</span>` : '<span data-layout="color-var-yellow">Venue TBD</span>'}
     </div>
     <div class="drawer-fact-row">${headerFacts.map(f=>`<span class="hub-fact">${esc(f)}</span>`).join("")}</div>
   `;
@@ -3495,9 +3545,9 @@ function drawerEvent(e){
   if(teams.length || resp.length || vendors.length || contacts.length){
     let html = "";
     if(teams.length) html += `<div class="drawer-subsection-label">Owning Teams</div>` + chipsFor(teams.map(t=>`<span class="chip" data-open-drawer="team:${t.id}">${esc(t.name)}</span>`));
-    if(resp.length) html += `<div class="drawer-subsection-label" style="margin-top:${teams.length?'12px':'0'};">Individually Assigned</div>` + resp.map(renderResponsibility).join("");
-    if(vendors.length) html += `<div class="drawer-subsection-label" style="margin-top:12px;">Vendors</div>` + chipsFor(vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}</span>`));
-    if(contacts.length) html += `<div class="drawer-subsection-label" style="margin-top:12px;">Contacts</div>` + chipsFor(contacts.map(c=>`<span class="chip" data-open-drawer="contact:${c.id}">${esc(c.name)}</span>`));
+    if(resp.length) html += `<div class="drawer-subsection-label" data-layout="${teams.length?'margin-top-12px':'margin-top-0'}">Individually Assigned</div>` + resp.map(renderResponsibility).join("");
+    if(vendors.length) html += `<div class="drawer-subsection-label" data-layout="margin-top-12px">Vendors</div>` + chipsFor(vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}</span>`));
+    if(contacts.length) html += `<div class="drawer-subsection-label" data-layout="margin-top-12px">Contacts</div>` + chipsFor(contacts.map(c=>`<span class="chip" data-open-drawer="contact:${c.id}">${esc(c.name)}</span>`));
     sections.push({title:"People & Partners", collapsed:true, html});
   }
   if(decisions.length){
@@ -3509,15 +3559,15 @@ function drawerEvent(e){
   }
   sections.push({title:"Edit Details", collapsed:true, html: `
     <div class="drawer-subsection-label">Ops-lead team(s)</div>
-    <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
+    <div data-layout="display-flex-flex-direction-column-gap-6px-m">
       ${data.teams.map(t=>`
-        <label style="display:flex; align-items:center; gap:8px; font-size:13.5px;">
+        <label data-layout="display-flex-align-items-center-gap-8px-font">
           <input type="checkbox" class="event-edit-owner-team" value="${t.id}" ${(e.ownerTeamIds||[]).includes(t.id)?"checked":""}>
           ${esc(t.name)}
         </label>
       `).join("")}
     </div>
-    <button class="btn btn-primary btn-block" id="event-edit-save" style="margin-top:14px;">Save Details</button>
+    <button class="btn btn-primary btn-block" id="event-edit-save" data-layout="margin-top-14px">Save Details</button>
   `});
 
   return drawerShell(TYPE_ICON.event, e.title, subtitle, sections, [], {topActions});
@@ -3531,7 +3581,7 @@ function renderAudioTracks(t){
   const rows = tracks.map(tr => `
     <div class="timeline-item-audio-track">
       <div class="timeline-item-audio-label">${esc(tr.label || "Track")}</div>
-      <audio controls preload="none" style="width:100%;" src="${esc(tr.url)}"></audio>
+      <audio controls preload="none" data-layout="width-100" src="${esc(tr.url)}"></audio>
       <div class="timeline-item-audio-links">
         <a class="timeline-item-audio-openlink" href="${esc(tr.url)}" target="_blank" rel="noopener">${ICONS.music} Open audio</a>
         <a class="timeline-item-audio-openlink" href="${esc(tr.url)}" download>${ICONS.download} Download MP3</a>
@@ -3560,7 +3610,7 @@ function drawerTimelineItem(t){
   
   const ownerLine = primaryWho ? `Owner: ${esc(primaryWho.name)}`
     : owners.length ? `Team: ${owners.map(o=>esc(o.name)).join(", ")}`
-    : t.requiresAssignment ? `Owner: <span style="color:var(--yellow);">Unassigned</span>`
+    : t.requiresAssignment ? `Owner: <span data-layout="color-var-yellow">Unassigned</span>`
     : "";
   const subtitle = `
     <div class="drawer-event-meta">
@@ -3593,8 +3643,8 @@ function drawerTimelineItem(t){
   const moreDetails = [];
   const detailRows =
     (t.venueId ? drawerRow("Venue", esc(venueOf(t.venueId)?.name||"TBD")) : "") +
-    (owners.length ? drawerRow("Team", `<span class="drawer-chip-row" style="justify-content:flex-end;">${owners.map(o=>`<span class="chip" data-open-drawer="team:${o.id}">${esc(o.name)}</span>`).join("")}</span>`) : "") +
-    (vendors.length ? drawerRow("Vendor", `<span class="drawer-chip-row" style="justify-content:flex-end;">${vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}</span>`).join("")}</span>`) : "") +
+    (owners.length ? drawerRow("Team", `<span class="drawer-chip-row" data-layout="justify-content-flex-end">${owners.map(o=>`<span class="chip" data-open-drawer="team:${o.id}">${esc(o.name)}</span>`).join("")}</span>`) : "") +
+    (vendors.length ? drawerRow("Vendor", `<span class="drawer-chip-row" data-layout="justify-content-flex-end">${vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}</span>`).join("")}</span>`) : "") +
     (kids.length ? drawerRow("Guest schedule", stepVsGuestDurationHtml(dur, spanDur)) : "") +
     (dayOf ? drawerRow("Started", t.actualStartTime ? fmtTime(t.actualStartTime) : "Not yet") : "") +
     (dayOf ? drawerRow("Completed", t.completedAt ? fmtTime(t.completedAt) : "Not yet") : "");
@@ -3608,7 +3658,7 @@ function drawerTimelineItem(t){
   }
   if(kids.length){
     moreDetails.push(`<div class="timeline-detail-group"><div class="drawer-subsection-label">Included team steps</div>
-      <p class="timeline-detail-copy" style="margin-bottom:10px;">Shown as one moment on the guest schedule.</p>
+      <p class="timeline-detail-copy" data-layout="margin-bottom-10px">Shown as one moment on the guest schedule.</p>
       ${chipsFor(kids.map(k=>`<span class="chip" data-open-drawer="timelineItem:${k.id}">${esc(k.title)} · ${fmtTime(k.time)}</span>`))}
     </div>`);
   }
@@ -3623,10 +3673,10 @@ function drawerTimelineItem(t){
   if("speakerPersonIds" in t){
     const current = new Set(t.speakerPersonIds||[]);
     editRows.push(`
-      <label class="presolve-label" style="margin-top:14px;">Speakers</label>
-      <div style="display:flex; flex-direction:column; gap:6px; margin-top:6px;">
+      <label class="presolve-label" data-layout="margin-top-14px">Speakers</label>
+      <div data-layout="display-flex-flex-direction-column-gap-6px-m">
         ${data.people.map(p=>`
-          <label style="display:flex; align-items:center; gap:8px; font-size:13.5px;">
+          <label data-layout="display-flex-align-items-center-gap-8px-font">
             <input type="checkbox" class="tli-edit-speaker" value="${p.id}" ${current.has(p.id)?"checked":""}>
             ${esc(p.name)}
           </label>
@@ -3636,7 +3686,7 @@ function drawerTimelineItem(t){
   }
   if(t.requiresAssignment){
     editRows.push(`
-      <label class="presolve-label" style="margin-top:14px;">Primary assignee</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Primary assignee</label>
       <select class="pinput" id="tli-edit-primary">
         <option value="">Unassigned</option>
         ${data.people.map(p=>`<option value="${p.id}" ${primary && primary.assigneeId===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}
@@ -3646,7 +3696,7 @@ function drawerTimelineItem(t){
   if(editRows.length){
     moreDetails.push(`<div class="timeline-detail-group"><div class="drawer-subsection-label">Edit details</div>
       ${editRows.join("")}
-      <button class="btn btn-primary btn-block" id="tli-edit-save" style="margin-top:14px;">Save Details</button>
+      <button class="btn btn-primary btn-block" id="tli-edit-save" data-layout="margin-top-14px">Save Details</button>
     </div>`);
   }
 
@@ -3654,7 +3704,7 @@ function drawerTimelineItem(t){
   const noteNeedsFullView = t.notes && (t.notes.length > 180 || t.notes.includes("\n"));
   if(noteNeedsFullView || dynNotes.length || (hasPlanning() && state.planningMode)){
     moreDetails.push(`<div class="timeline-detail-group"><div class="drawer-subsection-label">Notes</div>
-      ${noteNeedsFullView ? `<p style="font-size:13.5px; color:var(--ink-dim); margin-bottom:10px; white-space:pre-wrap;">${esc(t.notes)}</p>` : ""}
+      ${noteNeedsFullView ? `<p data-layout="font-size-13-5px-color-var-ink-dim-margin-bo">${esc(t.notes)}</p>` : ""}
       ${dynNotes.map(n=>`<div class="pnote"><div class="pnote-body">${esc(n.body)}</div><div class="pnote-meta">${esc(n.createdDate)}</div></div>`).join("")}
       ${hasPlanning() && state.planningMode ? `<div class="pnote-add"><input class="pinput" id="note-input" type="text" placeholder="Add a note…"><button class="btn btn-sm" id="note-save">Add</button></div>` : ""}
     </div>`);
@@ -3674,7 +3724,7 @@ function drawerTimelineItem(t){
 function drawerVenue(v){
   if(!v) return notFoundDrawer();
   const events = (v.eventIds||[]).map(ev).filter(Boolean);
-  return drawerShell(TYPE_ICON.venue, v.name, v.address ? esc(v.address) : '<span style="color:var(--yellow);">Address TBD</span>',
+  return drawerShell(TYPE_ICON.venue, v.name, v.address ? esc(v.address) : '<span data-layout="color-var-yellow">Address TBD</span>',
     [
       {title:"Current Context", html:
         drawerRow("Contact", v.contactName ? esc(v.contactName) : "—") +
@@ -3685,7 +3735,7 @@ function drawerVenue(v){
       {title:"Edit Details", html: `
         <label class="presolve-label">Address</label>
         <input class="pinput" id="venue-edit-address" type="text" placeholder="Street address" value="${esc(v.address||"")}">
-        <button class="btn btn-primary btn-block" id="venue-edit-save" style="margin-top:14px;">Save Details</button>
+        <button class="btn btn-primary btn-block" id="venue-edit-save" data-layout="margin-top-14px">Save Details</button>
       `}
     ],
     [ v.phone ? `` : ``,
@@ -3766,8 +3816,8 @@ function groupTasksByEvent(list){
 function renderTaskRow(t){
   const owner = ownerName(t.ownerId);
   const blocking = isBlocking(t);
-  const done = t.status === "done";
-  const dismissed = t.status === "dismissed";
+  const done = effTaskStatus(t) === "done";
+  const dismissed = effTaskStatus(t) === "dismissed";
   const overdue = t.dueDate && !done && new Date(t.dueDate+"T23:59:59") < now();
   const moment = t.linkedTimelineItemId ? entityById("timelineItem", t.linkedTimelineItemId) : null;
   return `
@@ -3830,7 +3880,7 @@ function recentDecisions(limit){
 }
 
 function recentlyCompleted(limit){
-  return allTasks().filter(t=>t.status==="done" && t.completedAt)
+  return allTasks().filter(t=>effTaskStatus(t)==="done" && (t.completedAt || t.doneAt))
     .sort((a,b)=>String(b.completedAt).localeCompare(String(a.completedAt)))
     .slice(0, limit);
 }
@@ -3878,7 +3928,7 @@ function renderEventWorkspace(el, eventId){
 
   const cards = [
     { key:"tasks", label:"Responsibilities", count:responsibilities.length,
-      summary: `${responsibilities.length} important handoff${responsibilities.length===1?'':'s'}`,
+      summary: `${responsibilities.length} ${responsibilities.length===1?'responsibility':'responsibilities'}`,
       action:"data-hub-tasks" },
     { key:"timeline", label:"Schedule", count:items.length, summary:timelineSummary, action:"data-hub-timeline" },
     { key:"people", label:"People & Partners", count: resp.length+vendors.length+contacts.length,
@@ -3967,7 +4017,7 @@ function renderEventHubSection(el, eventId, section){
     title = "People & Partners";
     const groups = [];
     groups.push({ h:"Assignments", body: resp.length ? resp.map(renderResponsibility).join("") : `<p class="studio-empty">No named individual yet — team ownership only.</p>` });
-    if(vendors.length) groups.push({ h:"Vendors", body: chipsFor(vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}${v.checkedInAt?" ✓":""}</span>`)) });
+    if(vendors.length) groups.push({ h:"Vendors", body: chipsFor(vendors.map(v=>`<span class="chip" data-open-drawer="vendor:${v.id}">${esc(v.name)}${vendorCheckInAt(v)?" ✓":""}</span>`)) });
     if(contacts.length) groups.push({ h:"Contacts", body: contacts.map(c=>`
         <div class="studio-contact-row">
           <div><div class="studio-contact-name">${esc(c.name)}</div><div class="studio-contact-role">${esc(c.role)}</div></div>
@@ -3996,14 +4046,14 @@ function renderEventHubSection(el, eventId, section){
     bodyHtml = transport.length ? `
       <div class="studio-card">
         <div class="studio-card-title-row">
-          <div class="studio-card-title" style="margin-bottom:0;">${ICONS.shuttle} Legs<span class="studio-card-count">${transport.length}</span></div>
+          <div class="studio-card-title" data-layout="margin-bottom-0">${ICONS.shuttle} Legs<span class="studio-card-count">${transport.length}</span></div>
           <button class="studio-card-add" data-open-drawer="newTransportation:${e.id}">+ Add</button>
         </div>
         ${transport.map(t=>{
           const lm = TRANSPORT_LIFECYCLE_META[t.lifecycle] || TRANSPORT_LIFECYCLE_META.draft;
           return `<div class="card clickable pdecision" data-open-drawer="transportation:${t.id}">
             <div class="pdecision-title">${esc(transportationLabel(t))}</div>
-            <div class="pdecision-q">${fmtTime(t.departureTime)}${t.arrivalTime ? " – " + fmtTime(t.arrivalTime) : ""} · <span class="status-pill ${lm.cls}" style="padding:1px 7px; font-size:10.5px;"><span class="status-dot"></span>${lm.label}</span></div>
+            <div class="pdecision-q">${fmtTime(t.departureTime)}${t.arrivalTime ? " – " + fmtTime(t.arrivalTime) : ""} · <span class="status-pill ${lm.cls}" data-layout="padding-1px-7px-font-size-10-5px"><span class="status-dot"></span>${lm.label}</span></div>
           </div>`;
         }).join("")}
       </div>` : `<p class="studio-empty">No transportation on file for this event.</p>`;
@@ -4057,7 +4107,7 @@ function renderResponsibilityPicker(el){
   el.innerHTML = `
     <div class="section-head">
       <span class="section-title">Responsibilities</span>
-      <span class="section-sub">Important day-of handoffs and who owns them</span>
+      <span class="section-sub">Who’s doing what, event by event</span>
     </div>
     <div class="studio-events-grid timeline-event-grid task-scope-grid">
       ${cards.map(c=>{
@@ -4066,7 +4116,7 @@ function renderResponsibilityPicker(el){
         return `<button type="button" class="studio-event-card timeline-event-card task-scope-card clickable" data-event-palette="${c.id}" data-task-scope="${c.id}">
           <div class="event-card-kicker">${fmtDate(c.date+"T00:00:00",{month:'short',day:'numeric'})}</div>
           <div class="studio-event-card-title">${esc(c.label)}</div>
-          <div class="timeline-event-card-sub">${list.length} handoff${list.length===1?'':'s'}${unassigned?` · ${unassigned} need${unassigned===1?'s':''} an owner`:''}</div>
+          <div class="timeline-event-card-sub">${list.length} ${list.length===1?'responsibility':'responsibilities'}${unassigned?` · ${unassigned} still need${unassigned===1?'s':''} someone`:''}</div>
           <div class="event-card-footer">View responsibilities <span aria-hidden="true">↗</span></div>
         </button>`;
       }).join("")}
@@ -4093,7 +4143,7 @@ function renderResponsibilityDetail(el, scopeId){
     <div class="task-detail-toolbar">
       <div class="section-head task-detail-title">
         <span class="section-title">${esc(label)}</span>
-        <span class="section-sub">${list.length} important handoff${list.length===1?"":"s"}</span>
+        <span class="section-sub">${list.length} ${list.length===1?"responsibility":"responsibilities"}</span>
       </div>
     </div>
     <div class="responsibility-list">
@@ -4101,7 +4151,7 @@ function renderResponsibilityDetail(el, scopeId){
         <div class="responsibility-time">${fmtTime(r.time)}</div>
         <div class="responsibility-copy">
           <div class="responsibility-title">${esc(r.title)}</div>
-          <div class="responsibility-owner"><span>OWNER</span> ${esc(r.owner)}</div>
+          <div class="responsibility-owner"><span>Assigned to</span> ${esc(r.owner)}</div>
           <div class="responsibility-detail">${esc(r.detail)}</div>
         </div>
       </article>`).join("")}
@@ -4126,7 +4176,7 @@ function renderResponsibilityDetail(el, scopeId){
 
 function drawerTask(t){
   if(!t) return notFoundDrawer();
-  const done = t.status === "done";
+  const done = effTaskStatus(t) === "done";
   const owner = ownerName(t.ownerId);
   const eventScopeId = taskEventId(t);
   const notes = notesFor("task", t.id);
@@ -4140,20 +4190,20 @@ function drawerTask(t){
         ${data.people.map(p=>`<option value="${p.id}" ${t.ownerId===p.id?"selected":""}>${esc(p.name)}</option>`).join("")}
         <option value="__new__">+ Add a new owner…</option>
       </select><button class="btn btn-sm task-new-owner-button" id="task-owner-new-toggle" type="button">+ New owner</button></div>
-      <input class="pinput task-new-owner-input" id="task-owner-new-edit" type="text" placeholder="Enter the new owner's name" style="display:none; margin-top:8px;">`;
-  const dueFieldHtml = `<input class="pinput" id="task-due-edit" type="date" value="${esc(t.dueDate||"")}" style="max-width:180px;">`;
-  const scopeFieldHtml = `<div class="passignee-row" style="gap:8px; flex-wrap:wrap;">
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:500;"><input type="radio" name="task-scope-edit" id="task-scope-wedding-radio" value="wedding" ${!eventScopeId?"checked":""}> Wedding-wide</label>
-        <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:500;"><input type="radio" name="task-scope-edit" id="task-scope-event-radio" value="event" ${eventScopeId?"checked":""}> One event</label>
+      <input class="pinput task-new-owner-input" id="task-owner-new-edit" type="text" placeholder="Enter the new owner's name" data-layout="display-none-margin-top-8px">`;
+  const dueFieldHtml = `<input class="pinput" id="task-due-edit" type="date" value="${esc(t.dueDate||"")}" data-layout="max-width-180px">`;
+  const scopeFieldHtml = `<div class="passignee-row" data-layout="gap-8px-flex-wrap-wrap">
+        <label data-layout="display-flex-align-items-center-gap-6px-font"><input type="radio" name="task-scope-edit" id="task-scope-wedding-radio" value="wedding" ${!eventScopeId?"checked":""}> Wedding-wide</label>
+        <label data-layout="display-flex-align-items-center-gap-6px-font"><input type="radio" name="task-scope-edit" id="task-scope-event-radio" value="event" ${eventScopeId?"checked":""}> One event</label>
       </div>
-      <select class="pinput" id="task-scope-event-edit" style="margin-top:8px; ${eventScopeId?"":"display:none;"}">
+      <select class="pinput" id="task-scope-event-edit" data-layout="${eventScopeId?'margin-top-8px':'margin-top-8px-display-none'}">
         <option value="">Choose an event…</option>
         ${data.events.map(e=>`<option value="${e.id}" ${eventScopeId===e.id?"selected":""}>${esc(e.title)}</option>`).join("")}
       </select>
-      <details class="drawer-disclosure" style="margin-top:8px;">
+      <details class="drawer-disclosure" data-layout="margin-top-8px">
         <summary class="drawer-section-title">More options — link to a specific schedule moment</summary>
         <div class="drawer-disclosure-body">
-          <select class="pinput" id="task-moment-edit" style="${eventScopeId?"":"display:none;"}">
+          <select class="pinput" id="task-moment-edit" data-layout="${eventScopeId?'default':'display-none'}">
             <option value="">No specific schedule moment</option>
             ${eventScopeId ? itemsForEvent(eventScopeId).map(i=>`<option value="${i.id}" ${t.linkedTimelineItemId===i.id?"selected":""}>${esc(i.title)} · ${fmtTime(i.time)}</option>`).join("") : ""}
           </select>
@@ -4162,15 +4212,15 @@ function drawerTask(t){
 
   const sections = [
     {title:"What this is", html:
-      `<p style="font-size:13.5px; color:var(--ink-dim); line-height:1.55;">${esc(t.detail||"")}</p>`},
+      `<p data-layout="font-size-13-5px-color-var-ink-dim-line-heig">${esc(t.detail||"")}</p>`},
     {title:"Details", html:
       drawerRow("Owner", ownerFieldHtml) +
       drawerRow("Scope", scopeFieldHtml) +
       (t.entityType && t.entityId && entityLabel(t.entityType,t.entityId) && !(t.entityType==="event" && t.entityId===eventScopeId)
-        ? drawerRow("About", `<span class="chip" data-open-drawer="${t.entityType}:${t.entityId}" style="padding:4px 9px;">${esc(entityLabel(t.entityType,t.entityId))}</span>`) : "") +
+        ? drawerRow("About", `<span class="chip" data-open-drawer="${t.entityType}:${t.entityId}" data-layout="padding-4px-9px">${esc(entityLabel(t.entityType,t.entityId))}</span>`) : "") +
       drawerRow("Due", dueFieldHtml) +
       (t.group ? drawerRow("Area", esc(t.group)) : "") +
-      `<button class="btn btn-sm" id="task-details-save" style="margin-top:10px;">Save changes</button>`}
+      `<button class="btn btn-sm" id="task-details-save" data-layout="margin-top-10px">Save changes</button>`}
   ];
 
   sections.push({title:"How this closes", html:
@@ -4178,7 +4228,7 @@ function drawerTask(t){
 
   sections.push({title:"Notes", html:
     (notes.length ? notes.map(n=>`<div class="pnote"><div class="pnote-body">${esc(n.body)}</div><div class="pnote-meta">${esc(n.createdDate)}</div></div>`).join("")
-                  : `<p style="color:var(--ink-faint); font-size:13px;">No notes yet.</p>`) +
+                  : `<p data-layout="color-var-ink-faint-font-size-13px">No notes yet.</p>`) +
     `<div class="pnote-add"><input class="pinput" id="note-input" type="text" placeholder="Add a note…"><button class="btn btn-sm" id="note-save">Add</button></div>`});
 
   const actions = [
@@ -4213,12 +4263,12 @@ function taskScopeFieldsHtml(fixedEventId, fixedItemId){
   }
   const eventOpts = data.events.map(e=>`<option value="${e.id}">${esc(e.title)}</option>`).join("");
   return `
-    <label class="presolve-label" style="margin-top:14px;">Scope</label>
-    <div class="passignee-row" style="gap:8px;">
-      <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:500;"><input type="radio" name="nt-scope" id="nt-scope-wedding" value="wedding" checked> Wedding-wide</label>
-      <label style="display:flex; align-items:center; gap:6px; font-size:13px; font-weight:500;"><input type="radio" name="nt-scope" id="nt-scope-event-radio" value="event"> One event</label>
+    <label class="presolve-label" data-layout="margin-top-14px">Scope</label>
+    <div class="passignee-row" data-layout="gap-8px">
+      <label data-layout="display-flex-align-items-center-gap-6px-font"><input type="radio" name="nt-scope" id="nt-scope-wedding" value="wedding" checked> Wedding-wide</label>
+      <label data-layout="display-flex-align-items-center-gap-6px-font"><input type="radio" name="nt-scope" id="nt-scope-event-radio" value="event"> One event</label>
     </div>
-    <select class="pinput" id="nt-scope-event" style="margin-top:8px; display:none;">
+    <select class="pinput" id="nt-scope-event" data-layout="margin-top-8px-display-none">
       <option value="">Choose an event…</option>
       ${eventOpts}
     </select>
@@ -4249,13 +4299,13 @@ function drawerNewTask(prefill){
   
   const contextBanner = fixedEventId ? `
     <div class="nt-context">
-      For: <span class="chip" style="padding:3px 9px;">${esc(ev(fixedEventId)?.title || "Event")}</span>${fixedItemId ? ` → <span class="chip" style="padding:3px 9px;">${esc(entityById("timelineItem", fixedItemId)?.title || "Moment")}</span>` : ""}
+      For: <span class="chip" data-layout="padding-3px-9px">${esc(ev(fixedEventId)?.title || "Event")}</span>${fixedItemId ? ` → <span class="chip" data-layout="padding-3px-9px">${esc(entityById("timelineItem", fixedItemId)?.title || "Moment")}</span>` : ""}
     </div>
   ` : "";
 
   
   const connectHtml = preLabel ? `
-    <label class="presolve-label" style="margin-top:14px;">About</label>
+    <label class="presolve-label" data-layout="margin-top-14px">About</label>
     <div><span class="chip">${esc(preLabel)}</span></div>
     <input type="hidden" id="nt-entity-type" value="${esc(connectPreType)}">
     <input type="hidden" id="nt-entity-id" value="${esc(connectPreId)}">
@@ -4272,21 +4322,21 @@ function drawerNewTask(prefill){
       <label class="presolve-label">What needs to happen?</label>
       <input class="pinput" id="nt-title" type="text" placeholder="What needs to happen">
 
-      <label class="presolve-label" style="margin-top:14px;">Owner</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Assigned to</label>
       <select class="pinput" id="nt-owner">
         <option value="">Choose an owner…</option>
         ${peopleOpts}
         <option value="__new__">+ Add a new owner…</option>
       </select>
-      <button class="btn btn-sm task-new-owner-button" id="nt-owner-new-toggle" type="button" style="margin-top:8px;">+ Add a new owner</button>
-      <input class="pinput task-new-owner-input" id="nt-owner-new" type="text" placeholder="Enter the new owner's name" style="display:none; margin-top:8px;">
+      <button class="btn btn-sm task-new-owner-button" id="nt-owner-new-toggle" type="button" data-layout="margin-top-8px">+ Add a new owner</button>
+      <input class="pinput task-new-owner-input" id="nt-owner-new" type="text" placeholder="Enter the new owner's name" data-layout="display-none-margin-top-8px">
 
-      <label class="presolve-label" style="margin-top:14px;">Due date <span style="font-weight:400; text-transform:none; letter-spacing:0;">— optional</span></label>
+      <label class="presolve-label" data-layout="margin-top-14px">Due date <span data-layout="font-weight-400-text-transform-none-letter-s">— optional</span></label>
       <input class="pinput" id="nt-due" type="date">
 
       ${taskScopeFieldsHtml(fixedEventId, fixedItemId)}
 
-      <label class="presolve-label" style="margin-top:14px;">Notes <span style="font-weight:400; text-transform:none; letter-spacing:0;">— optional</span></label>
+      <label class="presolve-label" data-layout="margin-top-14px">Notes <span data-layout="font-weight-400-text-transform-none-letter-s">— optional</span></label>
       <textarea class="pinput" id="nt-detail" rows="3" placeholder="Any context worth capturing"></textarea>
 
       ${connectHtml}
@@ -4302,7 +4352,7 @@ function drawerDecision(d){
   if(!d) return notFoundDrawer();
   const open = d.status === "open";
   const sections = [
-    {title:"The question", html:`<p style="font-size:13.5px; color:var(--ink-dim); line-height:1.55;">${esc(d.question||"")}</p>`},
+    {title:"The question", html:`<p data-layout="font-size-13-5px-color-var-ink-dim-line-heig">${esc(d.question||"")}</p>`},
     {title: open ? "Options" : "Options considered", html:
       (d.options||[]).map(o=>`
         <div class="poption ${!open && d.chosenOption===o.label ? 'chosen':''}" data-option="${esc(o.label)}">
@@ -4314,9 +4364,9 @@ function drawerDecision(d){
     sections.push({title:"Make the call", html:
       `<label class="presolve-label">Why</label>
        <input class="pinput" id="decision-rationale" type="text" placeholder="The reason, in one line — this is the part people forget">
-       <p style="font-size:12px; color:var(--ink-faint); margin-top:8px;">Pick an option above, then record it.</p>`});
+       <p data-layout="font-size-12px-color-var-ink-faint-margin-to">Pick an option above, then record it.</p>`});
   } else {
-    sections.push({title:"Why", html:`<p style="font-size:13.5px; color:var(--ink-dim); line-height:1.55;">${esc(d.rationale||"")}</p>`
+    sections.push({title:"Why", html:`<p data-layout="font-size-13-5px-color-var-ink-dim-line-heig">${esc(d.rationale||"")}</p>`
       + (d.decidedDate ? drawerRow("Decided", fmtDate(d.decidedDate+"T12:00:00",{month:'long',day:'numeric',year:'numeric'})) : "")});
   }
   const actions = open ? [`<button class="btn btn-primary btn-block" id="decision-save">Record the decision</button>`] : [];
@@ -4343,7 +4393,7 @@ function drawerEmergencyContacts(){
     <div class="drawer-hero-icon">${ICONS.siren}</div>
     <div class="drawer-title">Emergency Contacts</div>
     <div class="drawer-subtitle">Call the wedding coordinator or venue. For a medical or safety emergency, call 911.</div>
-    <div class="drawer-section" style="display:flex; flex-direction:column; gap:8px;">${rowsHtml}</div>
+    <div class="drawer-section" data-layout="display-flex-flex-direction-column-gap-8px">${rowsHtml}</div>
     <div class="drawer-actions">
       <button class="btn btn-block" data-drawer-nav="directory" data-drawer-nav-section="emergency">${ICONS.users} View All Contacts</button>
     </div>
@@ -4439,7 +4489,7 @@ function renderSeatingMatch(query){
 function receptionFloorPlanHtml(){
   return `<details class="reception-floor-plan"><summary>Reception Table Layout</summary>
     <p>Table locations only. Guest assignments and counts below follow the reception spreadsheet.</p>
-    <a href="assets/reception-floor-plan.svg" target="_blank" rel="noopener" aria-label="Open reception table layout full size"><img src="assets/reception-floor-plan.svg" alt="Example Pavilion Ballroom reception floor plan: numbered tables around the central dance floor, with stage and entrances." loading="lazy"></a>
+    <a href="assets/reception-floor-plan.svg" target="_blank" rel="noopener" aria-label="Open reception table layout full size"><img src="assets/reception-floor-plan.svg" alt="Example Skyline Hall reception floor plan: numbered tables around the central dance floor, with stage and entrances." loading="lazy"></a>
     <a class="btn btn-sm" href="assets/reception-floor-plan.svg" target="_blank" rel="noopener">Open Full-Size Layout</a>
   </details>`;
 }
@@ -4475,14 +4525,14 @@ function transportDriverFieldsHtml(t){
   const vendorOpts = data.vendors.map(v=>`<option value="${v.id}" ${t2.vendorId===v.id?'selected':''}>${esc(v.name)}</option>`).join("");
   const current = t2.vendorId ? "vendor" : (t2.driverName ? "driver" : "");
   return `
-    <label class="presolve-label" style="margin-top:14px;">Vendor or driver <span style="font-weight:400; text-transform:none; letter-spacing:0;">— optional</span></label>
+    <label class="presolve-label" data-layout="margin-top-14px">Vendor or driver <span data-layout="font-weight-400-text-transform-none-letter-s">— optional</span></label>
     <select class="pinput" id="tr-driver-type">
       <option value="" ${!current?'selected':''}>None</option>
       <option value="vendor" ${current==='vendor'?'selected':''}>Vendor</option>
       <option value="driver" ${current==='driver'?'selected':''}>Driver</option>
     </select>
-    <select class="pinput" id="tr-vendor" style="margin-top:8px; display:${current==='vendor'?'':'none'};">${vendorOpts}</select>
-    <div id="tr-driver-fields" style="display:${current==='driver'?'flex':'none'}; margin-top:8px; flex-direction:column; gap:8px;">
+    <select class="pinput" id="tr-vendor" data-layout="${current==='vendor'?'margin-top-8px-display':'margin-top-8px-display-none'}">${vendorOpts}</select>
+    <div id="tr-driver-fields" data-layout="${current==='driver'?'display-flex-margin-top-8px-flex-direction-c':'display-none-margin-top-8px-flex-direction-c'}">
       <input class="pinput" id="tr-driver-name" type="text" placeholder="Driver name" value="${esc(t2.driverName||"")}">
 
     </div>
@@ -4492,7 +4542,7 @@ function wireTransportDriverToggle(drawer){
   const sel = drawer.querySelector("#tr-driver-type");
   if(!sel) return;
   sel.addEventListener("change", ()=>{
-    drawer.querySelector("#tr-vendor").style.display = sel.value === "vendor" ? "" : "none";
+    drawer.querySelector("#tr-vendor").style.display = sel.value === "vendor" ? "block" : "none";
     drawer.querySelector("#tr-driver-fields").style.display = sel.value === "driver" ? "flex" : "none";
   });
 }
@@ -4523,13 +4573,13 @@ function drawerNewTimelineItem(eventId){
       <label class="presolve-label">Title</label>
       <input class="pinput" id="nti-title" type="text" placeholder="What's happening">
 
-      <label class="presolve-label" style="margin-top:14px;">Time</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Time</label>
       <input class="pinput" id="nti-time" type="datetime-local">
 
-      <label class="presolve-label" style="margin-top:14px;">Kind</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Kind</label>
       <select class="pinput" id="nti-kind">${kindOptions}</select>
 
-      <label class="presolve-label" style="margin-top:14px;">Who can see this</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Who can see this</label>
       <select class="pinput" id="nti-audience">
         <option value="public">Guests</option>
         <option value="internal" selected>Wedding Team</option>
@@ -4561,28 +4611,28 @@ function drawerNewTransportation(eventId){
         <option value="venue_to_hotel">${esc(e.title)} → ${hotel ? esc(hotel.name) : "Hotel"} (return)</option>
       </select>
 
-      <label class="presolve-label" style="margin-top:14px;">Departure</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Departure</label>
       <input class="pinput" id="tr-departure" type="datetime-local">
 
-      <label class="presolve-label" style="margin-top:14px;">Expected arrival <span style="font-weight:400; text-transform:none; letter-spacing:0;">— optional</span></label>
+      <label class="presolve-label" data-layout="margin-top-14px">Expected arrival <span data-layout="font-weight-400-text-transform-none-letter-s">— optional</span></label>
       <input class="pinput" id="tr-arrival" type="datetime-local">
 
       ${transportDriverFieldsHtml(null)}
 
-      <label class="presolve-label" style="margin-top:14px;">Capacity <span style="font-weight:400; text-transform:none; letter-spacing:0;">— optional</span></label>
+      <label class="presolve-label" data-layout="margin-top-14px">Capacity <span data-layout="font-weight-400-text-transform-none-letter-s">— optional</span></label>
       <input class="pinput" id="tr-capacity" type="number" min="1" placeholder="Seats">
 
-      <label class="presolve-label" style="margin-top:14px;">Who can see this</label>
+      <label class="presolve-label" data-layout="margin-top-14px">Who can see this</label>
       <select class="pinput" id="tr-audience">
         <option value="public">Guests</option>
         <option value="internal">Wedding Team</option>
         <option value="ops">Coordinators only</option>
       </select>
 
-      <label class="presolve-label" style="margin-top:14px;">Guest instructions <span style="font-weight:400; text-transform:none; letter-spacing:0;">— optional</span></label>
+      <label class="presolve-label" data-layout="margin-top-14px">Guest instructions <span data-layout="font-weight-400-text-transform-none-letter-s">— optional</span></label>
       <textarea class="pinput" id="tr-instructions" rows="3" placeholder="Where to gather, what to look for"></textarea>
 
-      <p style="font-size:12px; color:var(--ink-faint); margin-top:10px;">Saves as a draft. Confirm it once the schedule is locked — drafts never show to guests.</p>
+      <p data-layout="font-size-12px-color-var-ink-faint-margin-to-55">Saves as a draft. Confirm it once the schedule is locked — drafts never show to guests.</p>
     </div>
 
     <div class="drawer-actions">
@@ -4600,25 +4650,25 @@ function drawerTransportation(t){
     {title:"Route", html:
       drawerRow("From", esc(venueOf(t.pickupVenueId)?.name||"TBD")) +
       drawerRow("To", esc(venueOf(t.destinationVenueId)?.name||"TBD")) +
-      (e ? drawerRow("Event", `<span class="chip" data-open-drawer="event:${e.id}" style="padding:4px 9px;">${esc(e.title)}</span>`) : "")
+      (e ? drawerRow("Event", `<span class="chip" data-open-drawer="event:${e.id}" data-layout="padding-4px-9px">${esc(e.title)}</span>`) : "")
     },
     {title:"Schedule", html:
       `<label class="presolve-label">Departure</label>
        <input class="pinput" id="tr-departure" type="datetime-local" value="${toLocalInputValue(t.departureTime)}">
-       <label class="presolve-label" style="margin-top:14px;">Expected arrival</label>
+       <label class="presolve-label" data-layout="margin-top-14px">Expected arrival</label>
        <input class="pinput" id="tr-arrival" type="datetime-local" value="${toLocalInputValue(t.arrivalTime)}">
        ${transportDriverFieldsHtml(t)}
-       <label class="presolve-label" style="margin-top:14px;">Capacity</label>
+       <label class="presolve-label" data-layout="margin-top-14px">Capacity</label>
        <input class="pinput" id="tr-capacity" type="number" min="1" value="${t.capacity||""}">
-       <label class="presolve-label" style="margin-top:14px;">Who can see this</label>
+       <label class="presolve-label" data-layout="margin-top-14px">Who can see this</label>
        <select class="pinput" id="tr-audience">
          <option value="public" ${t.audience==='public'?'selected':''}>Guests</option>
          <option value="internal" ${t.audience==='internal'?'selected':''}>Wedding Team</option>
          <option value="ops" ${t.audience==='ops'?'selected':''}>Coordinators only</option>
        </select>
-       <label class="presolve-label" style="margin-top:14px;">Guest instructions</label>
+       <label class="presolve-label" data-layout="margin-top-14px">Guest instructions</label>
        <textarea class="pinput" id="tr-instructions" rows="3">${esc(t.guestInstructions||"")}</textarea>
-       <button class="btn btn-primary btn-block" id="tr-save-edit" style="margin-top:14px;" data-tr-id="${t.id}">Save Changes</button>`
+       <button class="btn btn-primary btn-block" id="tr-save-edit" data-layout="margin-top-14px" data-tr-id="${t.id}">Save Changes</button>`
     }
   ];
   const actions = t.lifecycle === "draft"
@@ -4634,13 +4684,17 @@ function drawerNote(id){
   if(!n) return notFoundDrawer();
   const label = entityLabel(n.entityType, n.entityId);
   return drawerShell(TYPE_ICON.note, "Note", esc(n.createdDate),
-    [{title:"Note", html:`<p style="font-size:13.5px; color:var(--ink-dim); line-height:1.55;">${esc(n.body)}</p>`},
+    [{title:"Note", html:`<p data-layout="font-size-13-5px-color-var-ink-dim-line-heig">${esc(n.body)}</p>`},
      {title:"About", html: label ? `<span class="chip" data-open-drawer="${n.entityType}:${n.entityId}">${esc(label)}</span>` : "—"}], []);
 }
 
 
 function refreshPlanning(reopen){
+  if(reopen) state.savedStamp = {type:reopen.type, id:reopen.id, at:Date.now()};
+  const keepFocus = drawerReturnFocus;
   renderShell(); renderActiveView();
+  restoreAnchor();
+  if(keepFocus && !keepFocus.isConnected && state.anchor) drawerReturnFocus = document.querySelector(`#view-timeline [data-tl-id="${CSS.escape(state.anchor.itemId)}"] .ops-run-card`) || null;
   if(reopen) openDrawer(reopen.type, reopen.id); else closeDrawer();
 }
 
@@ -4752,12 +4806,12 @@ function wirePlanningDrawer(drawer, type, id){
     const newOwnerToggle = drawer.querySelector("#nt-owner-new-toggle");
     if(newOwnerSelect && newOwnerInput){
       newOwnerSelect.addEventListener("change", ()=>{
-        newOwnerInput.style.display = newOwnerSelect.value === "__new__" ? "" : "none";
+        newOwnerInput.style.display = newOwnerSelect.value === "__new__" ? "block" : "none";
         if(newOwnerSelect.value === "__new__") newOwnerInput.focus();
       });
       if(newOwnerToggle) newOwnerToggle.addEventListener("click", ()=>{
         newOwnerSelect.value = "__new__";
-        newOwnerInput.style.display = "";
+        newOwnerInput.style.display = "block";
         newOwnerInput.focus();
       });
     }
@@ -4766,7 +4820,7 @@ function wirePlanningDrawer(drawer, type, id){
       typeSel.addEventListener("change", ()=>{
         const idSel = drawer.querySelector("#nt-entity-id");
         idSel.innerHTML = entityOptionsFor(typeSel.value);
-        idSel.style.display = typeSel.value ? "" : "none";
+        idSel.style.display = typeSel.value ? "block" : "none";
       });
     }
     
@@ -4776,8 +4830,8 @@ function wirePlanningDrawer(drawer, type, id){
     if(scopeEventSel && scopeRadios.length){
       const syncScopeVisibility = ()=>{
         const isEvent = drawer.querySelector("#nt-scope-event-radio")?.checked;
-        scopeEventSel.style.display = isEvent ? "" : "none";
-        if(timelineItemSel) timelineItemSel.style.display = (isEvent && scopeEventSel.value) ? "" : "none";
+        scopeEventSel.style.display = isEvent ? "block" : "none";
+        if(timelineItemSel) timelineItemSel.style.display = (isEvent && scopeEventSel.value) ? "block" : "none";
       };
       scopeRadios.forEach(r=>r.addEventListener("change", syncScopeVisibility));
       scopeEventSel.addEventListener("change", ()=>{
@@ -4932,8 +4986,8 @@ function wirePlanningDrawer(drawer, type, id){
     if(scopeEventEditSel && scopeEditRadios.length){
       const syncScopeEditVisibility = ()=>{
         const isEvent = drawer.querySelector("#task-scope-event-radio")?.checked;
-        scopeEventEditSel.style.display = isEvent ? "" : "none";
-        if(momentEditSel) momentEditSel.style.display = (isEvent && scopeEventEditSel.value) ? "" : "none";
+        scopeEventEditSel.style.display = isEvent ? "block" : "none";
+        if(momentEditSel) momentEditSel.style.display = (isEvent && scopeEventEditSel.value) ? "block" : "none";
       };
       scopeEditRadios.forEach(r=>r.addEventListener("change", syncScopeEditVisibility));
       scopeEventEditSel.addEventListener("change", ()=>{
@@ -4950,12 +5004,12 @@ function wirePlanningDrawer(drawer, type, id){
     const ownerEditToggle = drawer.querySelector("#task-owner-new-toggle");
     if(ownerEditSel && ownerEditNew){
       ownerEditSel.addEventListener("change", ()=>{
-        ownerEditNew.style.display = ownerEditSel.value === "__new__" ? "" : "none";
+        ownerEditNew.style.display = ownerEditSel.value === "__new__" ? "block" : "none";
         if(ownerEditSel.value === "__new__") ownerEditNew.focus();
       });
       if(ownerEditToggle) ownerEditToggle.addEventListener("click", ()=>{
         ownerEditSel.value = "__new__";
-        ownerEditNew.style.display = "";
+        ownerEditNew.style.display = "block";
         ownerEditNew.focus();
       });
     }
@@ -5010,8 +5064,330 @@ function wirePlanningDrawer(drawer, type, id){
   }
 }
 
+
+/* ==========================================================================
+   OPS "PROGRAM" REFRESH (2026-12-17)
+   The backstage copy of the guest program: the same rail, type pair and
+   event accents, printed in ink with a denser rhythm. Additions:
+     - hash routes (#/now, #/schedule/<event>, #/responsibilities,
+       #/contacts, #/manage) so refresh, Back and direct entry keep place;
+     - a steady clock strip (fixed-width tabular time) on every screen;
+     - a Now ledger: what is live, what is next, who owns it, what needs
+       attention, and the next handoff cues;
+     - a run-of-show table with owner and status columns, a "now" line and
+       interleaved responsibility cues;
+     - return-to-place: opening an item remembers the exact row; edits
+       re-render the sheet with that row in the same spot, stamped "Saved";
+       wandering into search or contacts shows a "Back to <row>" chip.
+   ========================================================================== */
+const OPS_ROUTE_SLUGS = {mission:"now", timeline:"schedule", tasks:"responsibilities", directory:"contacts", manage:"manage"};
+const OPS_SLUG_VIEWS = {now:"mission", schedule:"timeline", responsibilities:"tasks", contacts:"directory", manage:"manage"};
+const opsPlaceMemory = new Map();
+let opsSuppressHashPush = false;
+function opsHashFor(){
+  if(state.view === "timeline" && state.timelineEventId) return `#/schedule/${encodeURIComponent(state.timelineEventId)}`;
+  return `#/${OPS_ROUTE_SLUGS[state.view] || "now"}`;
+}
+function syncOpsHash(){
+  const h = opsHashFor();
+  if(location.hash === h) return;
+  opsPlaceMemory.set(location.hash || "#/now", window.scrollY);
+  if(!location.hash || opsSuppressHashPush) history.replaceState(null, "", h);
+  else history.pushState(null, "", h);
+}
+function applyOpsHash(){
+  const parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean).map(decodeURIComponent);
+  const view = OPS_SLUG_VIEWS[parts[0]];
+  if(!view) return false;
+  state.view = view;
+  state.timelineEventId = view === "timeline" && parts[1] && ev(parts[1]) ? parts[1] : null;
+  if(view === "tasks"){ state.taskScopeId = null; state.taskScopeReturnsToHub = false; }
+  return true;
+}
+function onOpsPopState(){
+  if(!applyOpsHash()) return;
+  closeDrawer(); closeSearch(); closeSeatingDirectory();
+  opsSuppressHashPush = true;
+  renderShell(); renderActiveView();
+  opsSuppressHashPush = false;
+  const y = opsPlaceMemory.get(location.hash);
+  window.scrollTo(0, y || 0);
+}
+
+/* ---------- Clock strip ---------- */
+function clockStripHtml(){
+  const t = now();
+  const live = currentLiveEvent();
+  const nextEv = live ? null : nextUpcomingEvent();
+  const status = live ? `<span class="lamp is-live" aria-hidden="true"></span><span>Live · ${esc(live.title)}</span>`
+    : nextEv ? `<span class="lamp" aria-hidden="true"></span><span>Next · ${esc(nextEv.title)} ${esc(countdownLabel(nextEv.startTime))}</span>`
+    : `<span class="lamp is-done" aria-hidden="true"></span><span>All events complete</span>`;
+  return `<span class="clock-time" aria-label="Current ${state.simDate ? "demo " : ""}time ${esc(fmtTime(t))}">${esc(fmtTime(t))}</span>
+    <span class="clock-date">${esc(fmtDate(t,{weekday:'short', month:'short', day:'numeric'}))}${isPreviewMode() ? ` <span class="clock-demo">${state.simDate ? "Demo" : "Live"}<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3"/></svg></span>` : ""}</span>
+    <span class="clock-status">${status}</span>${isPreviewMode() ? `<span class="visually-hidden">: change the demo time</span>` : ""}`;
+}
+function updateClockStrip(){
+  document.querySelectorAll("[data-clock-strip]").forEach(el=>{
+    const html = clockStripHtml();
+    if(el.innerHTML !== html) el.innerHTML = html;
+  });
+}
+
+/* ---------- Ownership & status cells ---------- */
+function ownerLabelFor(item){
+  const a = primaryAssignmentOf("timelineItem", item.id);
+  if(a){ const w = assigneeOf(a); if(w) return {text:w.name, kind:"person"}; }
+  const teams = (item.ownerTeamIds||[]).map(team).filter(Boolean);
+  if(teams.length) return {text:teams.map(t=>t.name).join(", "), kind:"team"};
+  if(item.requiresAssignment) return {text:"Needs someone", kind:"missing"};
+  const e = ev(item.eventId);
+  const leadA = e ? primaryAssignmentOf("event", e.id) : null;
+  const leadW = leadA ? assigneeOf(leadA) : null;
+  if(leadW) return {text:leadW.name, kind:"lead", note:`${e.title} lead`};
+  const lead = (e?.ownerTeamIds||[]).map(team).filter(Boolean)[0];
+  return lead ? {text:lead.name, kind:"lead", note:`${e.title} lead`} : {text:"Not assigned yet", kind:"none"};
+}
+function itemProgress(item){
+  const s = new Date(item.time).getTime(), e = endTimeOf(item), t = now().getTime();
+  if(!(e > s)) return 0;
+  return Math.max(0, Math.min(1, (t - s) / (e - s)));
+}
+function cueRowHtml(r){
+  const past = new Date(r.time).getTime() < now().getTime() - 15*60000;
+  return `<div class="ops-cue ${past?'is-past':''}" data-cue-id="${esc(r.id)}">
+      <span class="run-time">${esc(fmtTime(r.time))}</span>
+      <span class="cue-main"><span class="cue-tag">To do</span> ${esc(r.title)}<span class="cue-detail">${esc(r.detail)}</span></span>
+      <span class="run-owner owner-team">${esc(r.owner)}</span>
+      <span class="run-status st-cue">${past ? "Passed" : esc(countdownLabel(r.time).replace("Starting now","Due now"))}</span>
+    </div>`;
+}
+function nowLineHtml(){
+  return `<div class="now-line" id="now-line" role="separator" aria-label="Now, ${esc(fmtTime(now()))}"><span>Now · ${esc(fmtTime(now()))}</span></div>`;
+}
+
+/* ---------- Now ledger (Home during the wedding week) ---------- */
+function upcomingCues(){
+  const t = now().getTime();
+  return DAY_OF_RESPONSIBILITIES
+    .filter(r=>{ const rt = new Date(r.time).getTime(); return rt >= t - 10*60000 && rt <= t + 150*60000; })
+    .sort((a,b)=>new Date(a.time)-new Date(b.time)).slice(0,4);
+}
+/* ==========================================================================
+   OPS V2 — "Living command center" (2026-12-17)
+   --------------------------------------------------------------------------
+   Built on the V1 Now ledger. V2 adds:
+     • the day track: the whole day (or the live event) as one line, with
+       every moment as a tick, the finished stretch filled in and a playhead
+       that moves with the clock;
+     • a Now block with a countdown ring that changes tone as time runs
+       out, the owner as a face (initials), the next handoff, and the tools
+       that belong to the event that is live;
+     • attention triage: critical / overdue / soon / FYI / handled, with
+       repeated alerts grouped, progressive disclosure, and a local
+       a local acknowledge so a handled alert stops shouting;
+     • event identity carried over from Guest (accent + faint line motif).
+   Meters (progress, ring, positions) are set through the CSSOM after render
+   so the strict style-src policy holds on standalone hosting.
+   ========================================================================== */
+const OPS_DEMO_MOMENTS = [
+  {value: "2027-05-27T12:00", label: "Two weeks before", group: "Before"},
+  {value: "2027-06-10T18:20", label: "Mehndi welcome", group: "Thu"},
+  {value: "2027-06-11T09:50", label: "Vidhi · two sides", group: "Fri"},
+  {value: "2027-06-11T13:05", label: "Haldi", group: "Fri"},
+  {value: "2027-06-11T19:10", label: "Sangeet performances", group: "Fri"},
+  {value: "2027-06-12T09:10", label: "Baraat", group: "Sat"},
+  {value: "2027-06-12T10:20", label: "Wedding ceremony", group: "Sat"},
+  {value: "2027-06-12T18:05", label: "Cocktail hour", group: "Sat"},
+  {value: "2027-06-12T20:02", label: "First dance", group: "Sat"},
+  {value: "2027-06-13T08:30", label: "Farewell breakfast", group: "Sun"},
+  {value: "2027-06-14T12:00", label: "After the wedding", group: "After"}
+];
+function guestMomentLink(){
+  if(!state.simDate || !/\/demos\/wedding-ops(?:\.html)?\/?$/.test(location.pathname)) return "";
+  return `<a class="demo-clock-guest" href="${location.pathname.replace(/wedding-ops(\.html)?\/?$/, "wedding-guest$1")}?demo=1&amp;at=${encodeURIComponent(localDateTimeValue(now()))}">See this moment as a guest ›</a>`;
+}
+
+/* ---------- Shared motif (same line art family as Guest, kept small) ---------- */
+function opsArt(key){
+  const P = d=>`<path pathLength="1" d="${d}"/>`;
+  const ring = (cx,cy,r,n,f)=>{ let s=""; for(let i=0;i<n;i++){ const a=Math.PI*2*i/n-Math.PI/2; s+=f(cx+Math.cos(a)*r, cy+Math.sin(a)*r, a, i); } return s; };
+  const dot = (x,y,r)=>`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r}" class="f"/>`;
+  const art = {
+    mehndi: P("M128 30c52 4 80 52 70 102c-10 52-62 82-104 66-34-13-44-56-18-76 22-17 52-4 50 22-2 20-24 26-34 14") + P("M126 52c38 6 56 42 48 78-8 36-44 56-72 46") + ring(126,128,96,20,(x,y,a,i)=>i%2?dot(x,y,2.4):""),
+    vidhi: P("M4 34Q120 104 236 34") + [30,62,94,120,146,178,210].map((x,i)=>{ const y = 34 + (1-Math.pow((x-120)/116,2))*35; const d = 26+(i%2?16:0); return P(`M${x} ${y.toFixed(1)}v${d}`) + ring(x, y+d+9, 6, 9, (px,py)=>`<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="3.2"/>`); }).join(""),
+    sangeet: P("M120 22a98 98 0 1 1 -0.1 0") + P("M120 56a64 64 0 1 1 -0.1 0") + P("M70 186L170 58") + P("M170 186L70 58") + ring(120,120,98,16,(x,y,a,i)=>i%2?dot(x,y,3.4):""),
+    wedding: P("M42 222V96M198 222V96M78 222V112M162 222V112") + P("M30 98Q120 4 210 98") + P("M42 112Q60 136 78 112Q100 138 120 112Q140 138 162 112Q180 136 198 112") + P("M24 222h192") + P("M120 204c-14-14-4-28 0-40 4 12 14 26 0 40z"),
+    reception: P("M0 40Q60 92 120 44Q180 92 240 40") + P("M0 92Q70 140 140 96Q200 132 240 100") + [18,42,66,90,110,140,164,188,212].map(x=>{ const y = 40 + Math.abs(Math.sin(Math.PI*x/120))*40; return dot(x, y+13, 5); }).join("") + P("M56 158Q56 170 68 170Q56 170 56 182Q56 170 44 170Q56 170 56 158z"),
+    farewell: P("M36 150a84 84 0 0 1 168 0") + P("M10 150h220") + P("M30 170q15-8 30 0t30 0 30 0 30 0 30 0 30 0")
+  };
+  return `<svg class="o-motif" viewBox="0 0 240 240" aria-hidden="true" focusable="false">${art[key] || art.reception}</svg>`;
+}
+function eventKey(e){ return e ? e.id.replace(/^event_/, "") : ""; }
+
+/* ---------- Meters via CSSOM ---------- */
+function applyMeters(scope){
+  (scope || document).querySelectorAll("[data-p]").forEach(el=>el.style.setProperty("--p", el.getAttribute("data-p")));
+  (scope || document).querySelectorAll("[data-x]").forEach(el=>el.style.setProperty("--x", el.getAttribute("data-x")));
+  (scope || document).querySelectorAll("[data-w]").forEach(el=>el.style.setProperty("--w", el.getAttribute("data-w")));
+}
+
+/* ---------- Owners as faces ---------- */
+const OWNER_HUES = ["#d9b77a","#86cfa1","#9fc4ef","#e7a2c4","#c9a3e6","#f0b48a","#a2d7d0"];
+function ownerHue(text){ let h = 0; for(const c of String(text)) h = (h*31 + c.charCodeAt(0)) >>> 0; return OWNER_HUES[h % OWNER_HUES.length]; }
+function ownerFaceHtml(o, big){
+  if(o.kind === "missing" || o.kind === "none") return `<span class="face is-empty ${big?'is-big':''}" aria-hidden="true">!</span>`;
+  const ini = o.text.split(/[\s,&]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+  return `<span class="face ${big?'is-big':''}" data-hue="${ownerHue(o.text)}" aria-hidden="true">${esc(ini)}</span>`;
+}
+function ownerCellHtml(item){
+  const o = ownerLabelFor(item);
+  return `<span class="run-owner owner-${o.kind}">${ownerFaceHtml(o)}<span class="owner-name">${esc(o.text)}${o.kind === "lead" ? '<span class="owner-via"> · lead</span>' : ""}</span></span>`;
+}
+function applyFaces(scope){
+  (scope || document).querySelectorAll(".face[data-hue]").forEach(f=>f.style.setProperty("--hue", f.getAttribute("data-hue")));
+}
+
+/* ---------- Status with urgency ---------- */
+function urgencyOf(item){
+  const m = Math.round((new Date(item.time).getTime() - now().getTime())/60000);
+  if(effectiveStatus(item) !== "upcoming") return "";
+  if(m <= 5) return "is-imminent";
+  if(m <= 15) return "is-soon";
+  return "";
+}
+function statusCellHtml(item){
+  const eff = effectiveStatus(item);
+  const label = eff === "current" ? "Now" : eff === "complete" ? "Done" : eff === "tbd" ? "TBD" : (countdownLabel(item.time) || "Next");
+  const glyph = {current:"●", complete:"✓", tbd:"?", upcoming:"○"}[eff] || "○";
+  return `<span class="run-status st-${eff} ${urgencyOf(item)}"><span class="st-glyph" aria-hidden="true">${eff === "complete" ? '<svg viewBox="0 0 16 16"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg>' : glyph}</span>${esc(label)}</span>`;
+}
+function opsRowHtml(item, opts){
+  const o = opts || {};
+  const eff = effectiveStatus(item);
+  const saved = state.savedStamp && state.savedStamp.type === "timelineItem" && state.savedStamp.id === item.id && Date.now() - state.savedStamp.at < 5000;
+  const edited = !!(item.actualStartTime || item.completedAt) || notesFor("timelineItem", item.id).length > 0;
+  return `<div class="tl-item ops-run-row is-${eff} ${timelineItemIsAutoCrossed(item)?'is-auto-crossed':''} ${o.parallel?'is-parallel':''} ${saved?'is-saved':''} ${saved && eff==='complete'?'is-just-done':''}" data-tl-id="${item.id}" data-event-palette="${item.eventId}">
+    <button type="button" class="ops-run-card" data-open-drawer="timelineItem:${item.id}" aria-label="${esc(displayTimeLabel(item))}, ${esc(item.title)}, ${esc(ownerLabelFor(item).text)}, ${esc(statusMeta(eff).label)}">
+      <span class="run-rail" aria-hidden="true"></span>
+      <span class="run-time">${o.parallel ? '<span class="run-same" aria-hidden="true">┆</span>' : esc(displayTimeLabel(item))}</span>
+      <span class="run-main"><span class="run-title">${esc(item.title)}</span>${o.showEvent ? `<span class="run-event">${esc(ev(item.eventId)?.title || "")}</span>` : ""}${edited ? '<span class="run-edited" title="Edited in this browser">edited</span>' : ""}</span>
+      ${ownerCellHtml(item)}
+      ${statusCellHtml(item)}
+      ${eff === "current" ? `<span class="run-progress" aria-hidden="true" data-p="${(itemProgress(item)*100).toFixed(1)}%"></span>` : ""}
+      ${saved ? '<span class="saved-stamp" aria-hidden="true">Saved</span>' : ""}
+    </button>
+  </div>`;
+}
+
+/* ---------- The day track ---------- */
+function dayTrackHtml(compact){
+  const evs = todaysEvents();
+  if(!evs.length) return "";
+  const ids = new Set(evs.map(e=>e.id));
+  const items = allItemsSorted().filter(it=>ids.has(it.eventId));
+  if(!items.length) return "";
+  const live = currentLiveEvent() || (currentLiveItem() ? ev(currentLiveItem().eventId) : null);
+  const t = now().getTime();
+  const zoom = live && ids.has(live.id) ? live : null;
+  const scoped = zoom ? items.filter(it=>it.eventId === zoom.id) : items;
+  const startMs = Math.min(...scoped.map(it=>new Date(it.time).getTime()), new Date((zoom||evs[0]).startTime).getTime());
+  const endMs = Math.max(...scoped.map(it=>endTimeOf(it)), new Date((zoom||evs[evs.length-1]).endTime).getTime());
+  const span = Math.max(1, endMs - startMs);
+  const pct = ms=>Math.max(0, Math.min(100, (ms - startMs)/span*100));
+  const hours = [];
+  const h0 = new Date(startMs); h0.setMinutes(0,0,0);
+  for(let h = h0.getTime() + 3600000; h < endMs; h += 3600000) hours.push(h);
+  const every = span > 12*3600000 ? 3 : span > 6*3600000 ? 2 : 1;
+  const nextUp = scoped.filter(it=>new Date(it.time).getTime() > t && effectiveStatus(it) !== "complete").slice(0, compact ? 1 : 2);
+  const done = scoped.filter(it=>effectiveStatus(it) === "complete" || endTimeOf(it) <= t).length;
+  const nowIn = t >= startMs && t <= endMs;
+  return `<section class="day-track ${compact?'is-compact':''}" aria-label="${esc(zoom ? zoom.title : "Today")}: ${done} of ${scoped.length} moments done">
+      <div class="track-head"><span class="track-title">${esc(zoom ? zoom.title : "Today")} <span class="track-sub">${esc(fmtTime(startMs))} – ${esc(fmtTime(endMs))}</span></span><span class="track-count"><b>${done}</b>/${scoped.length} done</span></div>
+      <div class="track-body">
+        <div class="track-line"><span class="track-fill" data-w="${pct(Math.min(t,endMs)).toFixed(2)}%"></span></div>
+        ${zoom ? "" : evs.map(e=>`<span class="track-seg" data-event-palette="${e.id}" data-x="${pct(new Date(e.startTime).getTime()).toFixed(2)}%" data-w="${(pct(new Date(e.endTime).getTime())-pct(new Date(e.startTime).getTime())).toFixed(2)}%"><span>${esc(e.title)}</span></span>`).join("")}
+        ${hours.filter((h,i)=>new Date(h).getHours() % every === 0).map(h=>`<span class="track-hour" data-x="${pct(h).toFixed(2)}%" aria-hidden="true">${esc(fmtTime(h).replace(":00",""))}</span>`).join("")}
+        ${scoped.map(it=>{ const eff = effectiveStatus(it); const st = eff === "complete" || (eff !== "current" && endTimeOf(it) <= t) ? "done" : eff === "current" ? "now" : "next";
+          return `<span class="track-tick is-${st}" data-x="${pct(new Date(it.time).getTime()).toFixed(2)}%" data-open-drawer="timelineItem:${it.id}" data-event-palette="${it.eventId}" aria-hidden="true" title="${esc(displayTimeLabel(it))} · ${esc(it.title)}"></span>`; }).join("")}
+        ${nextUp.map((it,i)=>`<span class="track-flag ${i?'is-second':''}" data-x="${pct(new Date(it.time).getTime()).toFixed(2)}%" aria-hidden="true"><b>${esc(displayTimeLabel(it))}</b> ${esc(it.title)}</span>`).join("")}
+        ${nowIn ? `<span class="track-head-now" data-x="${pct(t).toFixed(2)}%" aria-hidden="true"><span>${esc(fmtTime(t))}</span></span>` : ""}
+      </div>
+    </section>`;
+}
+
+/* ---------- Attention triage ---------- */
+function attnAcks(){
+  try{ return JSON.parse(localStorage.getItem(LS_KEYS.ATTENTION_ACK) || "{}") || {}; }catch(e){ return {}; }
+}
+function ackAttention(key){
+  const a = attnAcks(); a[key] = now().toISOString();
+  try{ localStorage.setItem(LS_KEYS.ATTENTION_ACK, JSON.stringify(a)); }catch(e){}
+}
+function minutesLate(iso){ return Math.max(0, Math.round((now().getTime() - new Date(iso).getTime())/60000)); }
+function lateLabel(iso){ const m = minutesLate(iso); return m >= 90 ? `${Math.round(m/60)}h late` : `${m} min late`; }
+
+/* ---------- Now block ---------- */
+
+function jumpToNow(){
+  const live = currentLiveItem();
+  const e = live ? ev(live.eventId) : (currentLiveEvent() || todaysEvents()[0]);
+  if(!e) return;
+  state.view = "timeline"; state.timelineEventId = e.id;
+  renderShell(); renderActiveView();
+  requestAnimationFrame(()=>{
+    const target = document.getElementById("now-line") || document.querySelector('#view-timeline .ops-run-row.is-current');
+    if(target){
+      target.closest("details")?.setAttribute("open", "");
+      target.scrollIntoView({block:"center", behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth"});
+      (target.querySelector?.(".ops-run-card") || document.querySelector('#view-timeline .ops-run-row.is-current .ops-run-card'))?.focus({preventScroll:true});
+    }
+  });
+}
+
+/* ---------- Anchors: return to the exact row ---------- */
+let drawerReturnFocus = null;
+function setAnchorFromItem(itemId){
+  const it = tlItem(itemId);
+  if(!it) return;
+  const row = document.querySelector(`#view-timeline [data-tl-id="${CSS.escape(itemId)}"]`);
+  state.anchor = {eventId: it.eventId, itemId, title: it.title, time: displayTimeLabel(it), offset: row ? row.getBoundingClientRect().top : Math.round(window.innerHeight/3)};
+}
+function restoreAnchor(opts){
+  const o = opts || {};
+  if(!state.anchor || state.view !== "timeline" || state.timelineEventId !== state.anchor.eventId) return false;
+  const row = document.querySelector(`#view-timeline [data-tl-id="${CSS.escape(state.anchor.itemId)}"]`);
+  if(!row) return false;
+  const phase = row.closest("details");
+  if(phase && !phase.open) phase.open = true;
+  const delta = row.getBoundingClientRect().top - (o.center ? window.innerHeight/2 - row.offsetHeight/2 : state.anchor.offset);
+  window.scrollBy(0, delta);
+  if(o.focus) row.querySelector(".ops-run-card")?.focus({preventScroll:true});
+  if(o.flash){ row.classList.remove("is-returned"); void row.offsetWidth; row.classList.add("is-returned"); }
+  return true;
+}
+function returnChipHtml(){
+  const a = state.anchor;
+  if(!a) return "";
+  if(state.view === "timeline" && state.timelineEventId === a.eventId) return "";
+  return `<button type="button" class="return-chip" data-return-anchor>${ICONS.timeline}<span>Back to <b>${esc(a.time)}</b> ${esc(a.title)}</span></button>`;
+}
+function updateReturnChip(){
+  document.querySelectorAll("[data-return-slot]").forEach(slot=>{
+    const html = returnChipHtml();
+    if(slot.innerHTML !== html) slot.innerHTML = html;
+  });
+}
+function returnToAnchor(){
+  const a = state.anchor;
+  if(!a) return;
+  closeDrawer(); closeSearch(); closeSeatingDirectory();
+  state.view = "timeline"; state.timelineEventId = a.eventId;
+  renderShell(); renderActiveView();
+  requestAnimationFrame(()=>restoreAnchor({center:true, focus:true, flash:true}));
+}
+
 function notFoundDrawer(){
-  return `<div class="drawer-close-row"><button class="icon-btn" data-drawer-close>${ICONS.close}</button></div><p style="margin-top:20px; color:var(--ink-faint);">This item couldn't be found.</p>`;
+  return `<div class="drawer-close-row"><button class="icon-btn" data-drawer-close>${ICONS.close}</button></div><p data-layout="margin-top-20px-color-var-ink-faint">This item couldn't be found.</p>`;
 }
 
 
@@ -5040,6 +5416,10 @@ function wireGlobalEvents(){
     if(seatingInput) seatingInput.addEventListener("input", (e)=> renderSeatingMatch(e.target.value));
   }
   document.addEventListener("click", (e)=>{
+    if(e.target.closest && e.target.closest("[data-return-anchor]")){ e.preventDefault(); returnToAnchor(); }
+  });
+  window.addEventListener("popstate", onOpsPopState);
+  document.addEventListener("click", (e)=>{
     const trigger = e.target.closest && e.target.closest("[data-open-seating]");
     if(!trigger) return;
     e.stopPropagation();
@@ -5063,9 +5443,507 @@ function wireGlobalEvents(){
 }
 
 
+/* ==========================================================================
+   OPS V3 — "Glance, explore, detail" (2026-12-17)
+   --------------------------------------------------------------------------
+   V3 keeps every V2 tool but changes what the first screen asks of a person.
+   The landing view answers five questions and nothing else:
+     what is happening, what is next, how long is left, who is leading it,
+     and whether anything needs you.
+   Everything else is one tap away in a sheet (attention, my tasks, the demo
+   clock) or two taps away in the existing views (run of show, contacts,
+   responsibilities, drawers). Desktop keeps two columns but shows the same
+   hierarchy. State that a visitor changes (acknowledged, resolved, done) is
+   kept in this browser only, under ops_demo_v3_* keys.
+   ========================================================================== */
+const V3_KEYS = { ATTN: "ops_demo_v3_attention_state", ME: "ops_demo_v3_me", CUE_DONE: "ops_demo_v3_cue_done" };
+function v3Load(k){ try{ return JSON.parse(localStorage.getItem(k) || "{}") || {}; }catch(e){ return {}; } }
+function v3Save(k, v){ try{ localStorage.setItem(k, JSON.stringify(v)); }catch(e){} }
+function v3Reduced(){ return !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches); }
+function v3Wide(){ return !!(window.matchMedia && window.matchMedia("(min-width: 1024px)").matches); }
+function firstName(n){ return String(n || "").split(" ")[0]; }
+function personName(id){ const p = person(id); return p ? p.name : ""; }
+function minutesLabel(m){
+  if(m < 60) return `${m} min`;
+  const h = Math.floor(m/60), r = m % 60;
+  return r ? `${h} hr ${r} min` : `${h} hr`;
+}
+
+/* ---------- Attention: one model, three meanings ----------
+   Acknowledge = "I'm handling it": the item stays visible with who and when.
+   Resolve     = "It's fixed": the item moves to Resolved with the time.
+   Review      = open the details (vendor, task or the item's own sheet). */
+const V3_LEVELS = {
+  urgent: {label:"Urgent", glyph:"◆", order:0},
+  delay:  {label:"Running late", glyph:"▲", order:1},
+  fix:    {label:"To fix", glyph:"●", order:2},
+  waiting:{label:"Waiting", glyph:"○", order:3}
+};
+function v3Attention(){
+  const st = v3Load(V3_KEYS.ATTN);
+  const t = now().getTime();
+  const todayIds = new Set(todaysEvents().map(e=>e.id));
+  const items = [];
+  const localOf = k=>st[k] || null;
+  (data.incidents || []).forEach(inc=>{
+    if(!todayIds.has(inc.eventId)) return;
+    const appears = new Date(inc.appearsAt).getTime();
+    if(t < appears) return;
+    const k = "inc:" + inc.id, local = localOf(k);
+    const scripted = t >= new Date(inc.resolvedAt).getTime();
+    const resolvedHere = local && local.state === "resolved";
+    items.push({key:k, level:inc.level, title:inc.title, detail:inc.detail, ownerId:inc.ownerId, vendorId:inc.vendorId,
+      since:inc.appearsAt, resolved:scripted || resolvedHere,
+      resolvedAt: scripted && !resolvedHere ? inc.resolvedAt : (resolvedHere ? local.at : null),
+      resolution: scripted && !resolvedHere ? inc.resolution : "Marked resolved on this device.",
+      ackAt: local && local.state === "ack" ? local.at : null, open: inc.vendorId ? `vendor:${inc.vendorId}` : ""});
+  });
+  vendorsActiveToday().filter(v=>vendorReadiness(v) === "flagged").forEach(v=>{
+    const k = "vendor:" + v.id, local = localOf(k), at = vendorArrivalAt(v), liaison = vendorLiaisonOf(v.id);
+    items.push({key:k, level:"delay", title:`${v.name} hasn’t checked in`, detail:`Expected at ${fmtTime(at)}, now ${lateLabel(at)}.${v.contactName ? ` Their contact is ${v.contactName}.` : ""}`,
+      ownerId: liaison ? liaison.assigneeId : null, vendorId:v.id, since:at,
+      resolved: !!(local && local.state === "resolved"), resolvedAt: local && local.state === "resolved" ? local.at : null,
+      resolution:"Marked resolved on this device.", ackAt: local && local.state === "ack" ? local.at : null, open:`vendor:${v.id}`});
+  });
+  dayOfIssues().forEach(task=>{
+    const k = "task:" + task.id, local = localOf(k);
+    items.push({key:k, level: severityOf(task) === "red" ? "urgent" : "fix", title:task.title, detail:`${taskWhyLabel(task)}. ${task.detail || ""}`.trim(),
+      ownerId:task.ownerId, since:null, resolved: !!(local && local.state === "resolved"), resolvedAt: local && local.state === "resolved" ? local.at : null,
+      resolution:"Marked resolved on this device.", ackAt: local && local.state === "ack" ? local.at : null, open:`task:${task.id}`});
+  });
+  const open = items.filter(i=>!i.resolved).sort((a,b)=>V3_LEVELS[a.level].order - V3_LEVELS[b.level].order);
+  const resolved = items.filter(i=>i.resolved).sort((a,b)=>String(b.resolvedAt).localeCompare(String(a.resolvedAt)));
+  const waiting = assignmentsToday().filter(a=>!isAcknowledged(a) && !a.completedAt && !(st["asn:" + a.id]));
+  return {open, resolved, waiting, needs: open.filter(i=>i.level !== "waiting")};
+}
+function v3SetAttention(key, stateName){
+  const st = v3Load(V3_KEYS.ATTN);
+  if(stateName) st[key] = {state:stateName, at:now().toISOString()}; else delete st[key];
+  v3Save(V3_KEYS.ATTN, st);
+}
+
+/* ---------- Building blocks ---------- */
+function v3Face(name, cls){
+  if(!name) return `<span class="face is-empty ${cls||''}" aria-hidden="true">?</span>`;
+  const ini = name.split(/[\s,&]+/).filter(Boolean).slice(0,2).map(w=>w[0]).join("").toUpperCase();
+  return `<span class="face ${cls||''}" data-hue="${ownerHue(name)}" aria-hidden="true">${esc(ini)}</span>`;
+}
+function v3Lead(owner, label){
+  const role = owner.kind === "lead" ? (owner.note || "Event lead") : "";
+  return `<span class="v3-lead"><span class="v3-lead-label">${esc(label || "Lead")}</span>${v3Face(owner.kind === "missing" || owner.kind === "none" ? "" : owner.text)}<span class="v3-lead-name">${esc(owner.text)}</span>${role ? `<span class="v3-lead-role">${esc(role)}</span>` : ""}</span>`;
+}
+function v3Ring(minsLeft, frac, tone){
+  const r = 26, c = 2*Math.PI*r;
+  return `<span class="v3-ring tone-${tone}" aria-hidden="true"><svg viewBox="0 0 64 64"><circle class="ring-bg" cx="32" cy="32" r="${r}"/><circle class="ring-fg" cx="32" cy="32" r="${r}" stroke-dasharray="${c.toFixed(2)}" data-p="${(c*(1-frac)).toFixed(2)}"/></svg></span>`;
+}
+function v3StatusHtml(att){
+  const n = att.needs.length, w = att.waiting.length + att.open.filter(i=>i.level === "waiting").length;
+  const waitLine = w ? `${w} waiting for confirmation` : "";
+  if(!n){
+    return `<button type="button" class="v3-status is-clear" data-v3-attention aria-haspopup="dialog">
+        <span class="v3-status-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg></span>
+        <span class="v3-status-copy"><span class="v3-status-title">Everything is on track</span><span class="v3-status-sub">${esc(waitLine || (att.resolved.length ? `${att.resolved.length} resolved earlier today` : "Nothing needs you right now"))}</span></span>
+        <span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span>
+      </button>`;
+  }
+  const top = att.needs[0];
+  const who = top.ackAt ? "Being handled" : (top.ownerId ? `${firstName(personName(top.ownerId))} is on it` : "Needs someone");
+  return `<button type="button" class="v3-status is-${top.level}" data-v3-attention aria-haspopup="dialog">
+      <span class="v3-status-icon" aria-hidden="true">${V3_LEVELS[top.level].glyph}</span>
+      <span class="v3-status-copy"><span class="v3-status-title">${n === 1 ? esc(top.title) : `${n} items need attention`}</span>
+      <span class="v3-status-sub">${n === 1 ? esc(who) : esc(att.needs.slice(0,2).map(i=>i.title).join(" · "))}</span></span>
+      <span class="v3-status-cta">${n === 1 ? "Details" : "Review"}<span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span></span>
+    </button>`;
+}
+function v3ToolsHtml(e){
+  const ctx = !e ? null
+    : e.id === "event_reception" ? `<button type="button" class="v3-tool" data-open-seating="true">${ICONS.users}<span>Seating</span></button>`
+    : e.id === "event_wedding" ? `<button type="button" class="v3-tool" data-open-drawer="photoGroups:">${ICONS.camera}<span>Photo groups</span></button>`
+    : `<button type="button" class="v3-tool" data-open-drawer="venue:${e.venueId}">${ICONS.mapPin}<span>Venue</span></button>`;
+  return `<nav class="v3-tools" aria-label="Tools">
+      <button type="button" class="v3-tool" data-v3-schedule>${ICONS.timeline}<span>Schedule</span></button>
+      ${ctx || `<button type="button" class="v3-tool" data-open-seating="true">${ICONS.users}<span>Seating</span></button>`}
+      <button type="button" class="v3-tool" data-nav-to="directory">${ICONS.directory}<span>Contacts</span></button>
+      <button type="button" class="v3-tool" data-v3-mytasks aria-haspopup="dialog">${ICONS.clipboard}<span>My tasks</span></button>
+    </nav>
+    <button type="button" class="v3-emergency" data-open-drawer="emergencyContacts:">${ICONS.siren}<span>Emergency contacts</span></button>`;
+}
+function v3NowHtml(liveItem, nextItem, currentEvent){
+  const pal = (liveItem ? liveItem.eventId : currentEvent ? currentEvent.id : "");
+  if(!liveItem){
+    const upcomingToday = todaysEvents().find(e=>new Date(e.startTime) > now());
+    const target = upcomingToday || nextMajorEvent();
+    if(!target) return `<section class="v3-now is-quiet"><p class="v3-kicker">All done</p><h1 class="v3-title">The weekend is complete</h1><p class="v3-meta">Thank you for helping.</p></section>`;
+    const lead = primaryAssignmentOf("event", target.id); const leadW = lead ? assigneeOf(lead) : null;
+    return `<section class="v3-now is-waiting" data-event-palette="${target.id}" aria-labelledby="v3-now-title">
+        <span class="now-art" aria-hidden="true">${opsArt(eventKey(target))}</span>
+        <p class="v3-kicker"><span class="lamp" aria-hidden="true"></span>Next event</p>
+        <h1 class="v3-title" id="v3-now-title"><button type="button" class="v3-title-btn" data-open-drawer="event:${target.id}">${esc(target.title)}</button></h1>
+        <p class="v3-meta"><b>${esc(relativeDayWord(target.startTime))} ${esc(fmtTime(target.startTime))}</b> · ${esc(countdownLabel(target.startTime).replace(/^in /, "in "))} · ${esc(venueOf(target.venueId)?.name || "")}</p>
+        ${leadW ? v3Lead({text:leadW.name, kind:"lead", note:`${target.title} lead`}) : ""}
+      </section>`;
+  }
+  const tracks = currentEvent && currentEvent.id === VIDHI_EVENT_ID ? vidhiComputeTracks(itemsForEvent(currentEvent.id)) : null;
+  if(tracks && tracks.isDual) return v3VidhiHtml(currentEvent, tracks);
+  const endMs = endTimeOf(liveItem), startMs = new Date(liveItem.time).getTime();
+  const left = Math.max(0, Math.round((endMs - now().getTime())/60000));
+  const frac = Math.max(0, Math.min(1, (endMs - now().getTime()) / Math.max(1, endMs - startMs)));
+  const tone = left <= 3 ? "late" : left <= 10 ? "soon" : "calm";
+  return `<section class="v3-now tone-${tone}" data-event-palette="${pal}" aria-labelledby="v3-now-title">
+      <span class="now-art" aria-hidden="true">${opsArt(eventKey(currentEvent))}</span>
+      <p class="v3-kicker"><span class="lamp is-live" aria-hidden="true"></span>Live now · ${esc(currentEvent ? currentEvent.title : "")}</p>
+      <h1 class="v3-title" id="v3-now-title"><button type="button" class="v3-title-btn" data-open-drawer="timelineItem:${liveItem.id}">${esc(liveItem.title)}</button></h1>
+      <div class="v3-now-row">
+        <p class="v3-left"><span class="v3-left-num">${esc(minutesLabel(left))}</span> left<span class="v3-left-sub">${esc(fmtTime(startMs))} – ${esc(fmtTime(endMs))}</span></p>
+        ${v3Ring(left, frac, tone)}
+      </div>
+      ${v3Lead(ownerLabelFor(liveItem))}
+    </section>
+    ${nextItem ? v3NextHtml(nextItem) : ""}`;
+}
+function v3VidhiHtml(e, tracks){
+  const side = (label, st)=>{
+    const cur = st.current, nxt = st.next, o = cur ? ownerLabelFor(cur) : nxt ? ownerLabelFor(nxt) : null;
+    const strip = x=>x ? x.title.replace(/^(Jay|Anika)’s Side — /, "") : "";
+    return `<div class="v3-side">
+        <p class="v3-side-label">${esc(label)}</p>
+        ${cur ? `<button type="button" class="v3-side-now" data-open-drawer="timelineItem:${cur.id}">${esc(strip(cur))}</button>` : `<p class="v3-side-now is-idle">Between rituals</p>`}
+        ${nxt ? `<p class="v3-side-next">Next: ${esc(strip(nxt))} · ${esc(fmtTime(nxt.time))}</p>` : ""}
+        ${o ? `<p class="v3-side-who">${v3Face(o.text, "is-small")}<span>${esc(o.text)}</span></p>` : ""}
+      </div>`;
+  };
+  return `<section class="v3-now is-dual" data-event-palette="${e.id}" aria-labelledby="v3-now-title">
+      <span class="now-art" aria-hidden="true">${opsArt(eventKey(e))}</span>
+      <p class="v3-kicker"><span class="lamp is-live" aria-hidden="true"></span>Live now · ${esc(e.title)}</p>
+      <h1 class="v3-title" id="v3-now-title">Both sides at once</h1>
+      <div class="v3-sides">${side("Jay’s side", tracks.alex)}${side("Anika’s side", tracks.jordan)}</div>
+      <p class="v3-merge">Together again at <b>${esc(tracks.merge.title)}</b> · ${esc(fmtTime(tracks.merge.time))}</p>
+    </section>`;
+}
+function relativeDayWord(iso){
+  const d = new Date(iso), t = now();
+  if(isSameDay(d, t)) return "Today";
+  const tm = new Date(t); tm.setDate(tm.getDate()+1);
+  if(isSameDay(d, tm)) return "Tomorrow";
+  return fmtDate(d, {weekday:'short', month:'short', day:'numeric'});
+}
+function v3NextHtml(item){
+  const o = ownerLabelFor(item);
+  return `<button type="button" class="v3-next" data-open-drawer="timelineItem:${item.id}" data-event-palette="${item.eventId}">
+      <span class="v3-next-label">Up next</span>
+      <span class="v3-next-main"><span class="v3-next-title">${esc(item.title)}</span><span class="v3-next-when"><b>${esc(displayTimeLabel(item))}</b> · ${esc(countdownLabel(item.time))}</span></span>
+      <span class="v3-next-who">${v3Face(o.text)}<span>${esc(firstName(o.text))}</span></span>
+    </button>`;
+}
+function v3RowHtml(item){
+  const o = ownerLabelFor(item), eff = effectiveStatus(item);
+  return `<li><button type="button" class="v3-row is-${eff}" data-open-drawer="timelineItem:${item.id}">
+      <span class="v3-row-time">${esc(displayTimeLabel(item))}</span>
+      <span class="v3-row-title">${esc(item.title)}</span>
+      <span class="v3-row-who">${v3Face(o.text, "is-small")}<span>${esc(firstName(o.text))}</span></span>
+    </button></li>`;
+}
+function v3CueDone(){ return v3Load(V3_KEYS.CUE_DONE); }
+function v3CueRowHtml(r){
+  const done = !!v3CueDone()[r.id];
+  return `<li class="v3-cue ${done?'is-done':''}"><span class="v3-row-time">${esc(fmtTime(r.time))}</span>
+      <span class="v3-cue-main"><span class="v3-row-title">${esc(r.title)}</span><span class="v3-cue-detail">${esc(r.detail)}</span></span>
+      <span class="v3-row-who">${v3Face(r.owner.split(/\s*&\s*/)[0], "is-small")}<span>${esc(r.owner.split(/\s*&\s*/).map(firstName).join(" & "))}</span></span></li>`;
+}
+
+/* ---------- The landing view ---------- */
+function renderDayOfHome(el){
+  const liveItem = currentLiveItem();
+  const nextItem = nextUpcomingItem();
+  const liveEvent = liveItem ? null : currentLiveEvent();
+  const currentEvent = liveItem ? ev(liveItem.eventId) : (liveEvent || todaysEvents()[0] || null);
+  const t = now().getTime();
+  const todayIds = new Set(todaysEvents().map(e=>e.id));
+  const todays = allItemsSorted().filter(it=>todayIds.has(it.eventId));
+  const later = todays.filter(it=>new Date(it.time).getTime() > t && it !== nextItem && effectiveStatus(it) !== "complete");
+  const done = todays.filter(it=>effectiveStatus(it) === "complete").reverse();
+  const cues = DAY_OF_RESPONSIBILITIES.filter(r=>{ const rt = new Date(r.time).getTime(); return rt >= t - 5*60000 && rt <= t + 120*60000; }).sort((a,b)=>new Date(a.time)-new Date(b.time));
+  const att = v3Attention();
+  const wide = v3Wide();
+  const rem = state.v3Open || {};
+  const isOpen = (k, dflt)=> rem[k] !== undefined ? rem[k] : dflt;
+  el.innerHTML = `
+    <div class="v3-home">
+      <div class="v3-glance">
+        ${v3NowHtml(liveItem, nextItem, currentEvent)}
+        ${v3StatusHtml(att)}
+        ${v3ToolsHtml(currentEvent)}
+      </div>
+      <div class="v3-explore">
+        ${wide ? dayTrackHtml(true) : ""}
+        <details class="v3-more" data-v3-sec="later" ${isOpen("later", wide) ? "open" : ""}>
+          <summary><span class="v3-more-title">Later today</span><span class="v3-more-count">${later.length}</span><span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span></summary>
+          ${later.length ? `<ol class="v3-list">${later.slice(0, 8).map(v3RowHtml).join("")}</ol>${later.length > 8 ? `<button type="button" class="v3-link" data-v3-schedule>See all ${later.length} in the schedule</button>` : ""}` : `<p class="v3-empty">Nothing else today.</p>`}
+        </details>
+        <details class="v3-more" data-v3-sec="cues" ${isOpen("cues", wide) ? "open" : ""}>
+          <summary><span class="v3-more-title">Upcoming responsibilities</span><span class="v3-more-count">${cues.length}</span><span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span></summary>
+          ${cues.length ? `<ol class="v3-list">${cues.map(v3CueRowHtml).join("")}</ol>` : `<p class="v3-empty">Nothing in the next two hours.</p>`}
+          <button type="button" class="v3-link" data-nav-to="tasks">All responsibilities</button>
+        </details>
+        <details class="v3-more is-done" data-v3-sec="done" ${isOpen("done", false) ? "open" : ""}>
+          <summary><span class="v3-more-title">Done today</span><span class="v3-more-count">${done.length}</span><span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span></summary>
+          ${done.length ? `<ol class="v3-list">${done.map(v3RowHtml).join("")}</ol>` : `<p class="v3-empty">Nothing finished yet.</p>`}
+        </details>
+      </div>
+    </div>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  v3WireHome(el);
+}
+function renderPlanningHomeV3(el){
+  const start = weddingWeekBounds().start;
+  const days = daysUntil(start);
+  const first = [...data.events].sort((a,b)=>new Date(a.startTime)-new Date(b.startTime))[0];
+  const open = sortTasks(openTasks()).sort((a,b)=>String(a.dueDate||"9999").localeCompare(String(b.dueDate||"9999")));
+  const thisWeek = open.filter(t=>t.dueDate && new Date(t.dueDate+"T23:59:59").getTime() - now().getTime() <= 7*86400000);
+  const overdue = open.filter(isOverdue);
+  const row = t=>{ const who = ownerName(t.ownerId); const due = t.dueDate ? new Date(t.dueDate+"T12:00:00") : null;
+    const dueLabel = !due ? "No date" : isOverdue(t) ? `Overdue since ${fmtDate(due,{month:'short',day:'numeric'})}` : isSameDay(due, now()) ? "Due today" : `Due ${fmtDate(due,{weekday:'short',month:'short',day:'numeric'})}`;
+    return `<li class="v3-task ${isOverdue(t)?'is-late':''}"><button type="button" class="v3-check" data-v3-task-done="${t.id}" aria-pressed="false" aria-label="Mark done: ${esc(t.title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+      <span class="v3-task-copy"><span class="v3-task-time">${esc(dueLabel)}</span><span class="v3-task-title">${esc(t.title)}</span><span class="v3-task-detail">${who ? `${esc(who)} · ` : ""}${esc(t.detail || "")}</span></span></li>`; };
+  el.innerHTML = `<div class="v3-home">
+      <div class="v3-glance">
+        <section class="v3-now is-waiting" data-event-palette="${first ? first.id : ""}" aria-labelledby="v3-now-title">
+          <span class="now-art" aria-hidden="true">${opsArt(eventKey(first))}</span>
+          <p class="v3-kicker"><span class="lamp" aria-hidden="true"></span>Countdown</p>
+          <h1 class="v3-title" id="v3-now-title">${days} day${days===1?"":"s"} to go</h1>
+          <p class="v3-meta">The weekend starts with <b>${esc(first ? first.title : "")}</b> on ${esc(fmtDate(start+"T12:00:00",{weekday:'long', month:'long', day:'numeric'}))}.</p>
+        </section>
+        <div class="v3-status ${overdue.length ? "is-delay" : thisWeek.length ? "is-fix" : "is-clear"}" role="status">
+          <span class="v3-status-icon" aria-hidden="true">${thisWeek.length || overdue.length ? "●" : '<svg viewBox="0 0 16 16"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg>'}</span>
+          <span class="v3-status-copy"><span class="v3-status-title">${thisWeek.length ? `${thisWeek.length} thing${thisWeek.length===1?"":"s"} to finish this week` : "Planning is on track"}</span><span class="v3-status-sub">${open.length} open in total${overdue.length ? ` · ${overdue.length} overdue` : ""}</span></span>
+        </div>
+        ${v3ToolsHtml(null)}
+      </div>
+      <div class="v3-explore">
+        <details class="v3-more" data-v3-sec="week" open><summary><span class="v3-more-title">This week</span><span class="v3-more-count">${thisWeek.length}</span><span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span></summary>
+          ${thisWeek.length ? `<ul class="v3-tasks is-inline">${thisWeek.map(row).join("")}</ul>` : `<p class="v3-empty">Nothing due this week.</p>`}</details>
+        <details class="v3-more" data-v3-sec="later-tasks"><summary><span class="v3-more-title">Later</span><span class="v3-more-count">${open.length - thisWeek.length}</span><span class="v3-chev" aria-hidden="true">${ICONS.chevron}</span></summary>
+          ${open.length - thisWeek.length ? `<ul class="v3-tasks is-inline">${open.filter(t=>!thisWeek.includes(t)).map(row).join("")}</ul>` : `<p class="v3-empty">Nothing else.</p>`}</details>
+      </div>
+    </div>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  el.querySelectorAll("[data-v3-task-done]").forEach(b=>b.addEventListener("click", ()=>{
+    const li = b.closest("li"); li.classList.add("is-done"); b.setAttribute("aria-pressed","true");
+    setAuthoredTaskStatus(b.getAttribute("data-v3-task-done"), "done");
+    const s = document.getElementById("ops-live-status"); if(s) s.textContent = "Marked done.";
+    setTimeout(()=>{ const y = window.scrollY; renderPlanningHomeV3(el); window.scrollTo(0,y); }, v3Reduced() ? 0 : 700);
+  }));
+  v3WireHome(el);
+}
+function v3WireHome(el){
+  el.querySelectorAll("[data-v3-schedule]").forEach(b=>b.addEventListener("click", ()=>jumpToNow()));
+  el.querySelectorAll("[data-nav-to]").forEach(b=>b.addEventListener("click", ()=>{
+    state.view = b.getAttribute("data-nav-to"); state.taskScopeId = null; state.taskScopeReturnsToHub = false;
+    renderShell(); renderActiveView(); window.scrollTo(0,0);
+  }));
+  el.querySelectorAll("[data-v3-attention]").forEach(b=>b.addEventListener("click", ()=>v3OpenAttention(b)));
+  el.querySelectorAll("[data-v3-mytasks]").forEach(b=>b.addEventListener("click", ()=>v3OpenMyTasks(b)));
+  el.querySelectorAll("details[data-v3-sec]").forEach(d=>d.addEventListener("toggle", ()=>{ state.v3Open = state.v3Open || {}; state.v3Open[d.getAttribute("data-v3-sec")] = d.open; }));
+  wireDrawerTriggers(el);
+  applyMeters(el); applyFaces(el);
+}
+function v3RefreshHome(){
+  const el = document.getElementById("view-mission");
+  if(state.view !== "mission" || !el || getPhase() !== "week") return;
+  const y = window.scrollY;
+  renderDayOfHome(el);
+  window.scrollTo(0, y);
+}
+
+/* ---------- Sheets ----------
+   One <dialog> for every sheet: native modality, Escape to close, focus
+   returns to the button that opened it. Bottom sheet on phones, side panel
+   on wide screens. */
+let v3SheetOpenerKey = null;
+let v3SheetOpener = null;
+function v3Sheet(){
+  let d = document.getElementById("v3-sheet");
+  if(d) return d;
+  d = document.createElement("dialog");
+  d.id = "v3-sheet"; d.className = "v3-sheet";
+  d.setAttribute("aria-labelledby", "v3-sheet-title");
+  document.body.appendChild(d);
+  d.addEventListener("click", e=>{ if(e.target === d) v3CloseSheet(); });
+  d.addEventListener("cancel", e=>{ e.preventDefault(); v3CloseSheet(); });
+  return d;
+}
+function v3OpenSheet(opener, title, sub, bodyHtml, wire){
+  const d = v3Sheet();
+  v3SheetOpener = opener || document.activeElement;
+  v3SheetOpenerKey = v3SheetOpener && v3SheetOpener.getAttributeNames ? (v3SheetOpener.getAttributeNames().find(n=>n.startsWith("data-v3-")) || null) : null;
+  d.innerHTML = `<div class="v3-sheet-inner">
+      <div class="v3-sheet-grip" aria-hidden="true"></div>
+      <header class="v3-sheet-head"><div><h2 id="v3-sheet-title">${esc(title)}</h2>${sub ? `<p class="v3-sheet-sub">${sub}</p>` : ""}</div>
+      <button type="button" class="v3-sheet-close" data-v3-close aria-label="Close">×</button></header>
+      <div class="v3-sheet-body">${bodyHtml}</div></div>`;
+  d.querySelector("[data-v3-close]").addEventListener("click", v3CloseSheet);
+  if(!d.open){ d.showModal(); document.documentElement.classList.add("v3-sheet-open"); }
+  d.classList.remove("is-closing");
+  if(wire) wire(d);
+  applyFaces(d);
+  return d;
+}
+function v3CloseSheet(){
+  const d = document.getElementById("v3-sheet");
+  if(!d || !d.open) return;
+  const done = ()=>{ d.close(); d.classList.remove("is-closing"); document.documentElement.classList.remove("v3-sheet-open");
+    /* The home may have redrawn while the sheet was open (after Acknowledge,
+       for example); then focus goes to the redrawn control of the same kind. */
+    let back = v3SheetOpener && document.contains(v3SheetOpener) ? v3SheetOpener : null;
+    if(!back && v3SheetOpenerKey) back = [...document.querySelectorAll(`[${v3SheetOpenerKey}]`)].find(el=>el.offsetParent !== null) || null;
+    (back || document.getElementById("v3-now-title") || document.querySelector(".view.active"))?.focus({preventScroll:true}); };
+  if(v3Reduced()) return done();
+  d.classList.add("is-closing"); setTimeout(done, 180);
+}
+
+/* Attention sheet */
+function v3AttnItemHtml(i){
+  const owner = i.ownerId ? personName(i.ownerId) : "";
+  const lv = V3_LEVELS[i.level] || V3_LEVELS.fix;
+  if(i.resolved) return `<li class="v3-attn is-resolved"><span class="v3-attn-glyph" aria-hidden="true">✓</span><div class="v3-attn-copy"><p class="v3-attn-title">${esc(i.title)}</p><p class="v3-attn-detail">${esc(i.resolution || "")} <span class="v3-attn-when">${esc(fmtTime(i.resolvedAt))}</span></p></div>
+      ${/device/.test(i.resolution) ? `<button type="button" class="v3-btn is-quiet" data-v3-reopen="${esc(i.key)}">Undo</button>` : ""}</li>`;
+  return `<li class="v3-attn lv-${i.level}" data-attn="${esc(i.key)}">
+      <span class="v3-attn-glyph" aria-hidden="true">${lv.glyph}</span>
+      <div class="v3-attn-copy">
+        <p class="v3-attn-kind">${esc(lv.label)}${i.since ? ` · since ${esc(fmtTime(i.since))}` : ""}</p>
+        <p class="v3-attn-title">${esc(i.title)}</p>
+        <p class="v3-attn-detail">${esc(i.detail)}</p>
+        <p class="v3-attn-owner">${owner ? `${v3Face(owner, "is-small")}<span><b>${esc(owner)}</b> ${i.ackAt ? `is handling it · acknowledged ${esc(fmtTime(i.ackAt))}` : "is responsible"}</span>` : `<span>No one assigned yet</span>`}</p>
+        <div class="v3-attn-actions">
+          ${i.ackAt ? `<button type="button" class="v3-btn is-quiet" data-v3-unack="${esc(i.key)}">Undo acknowledge</button>` : `<button type="button" class="v3-btn" data-v3-ack="${esc(i.key)}">Acknowledge</button>`}
+          <button type="button" class="v3-btn is-primary" data-v3-resolve="${esc(i.key)}">Resolve</button>
+          ${i.open ? `<button type="button" class="v3-btn is-link" data-v3-review="${esc(i.open)}">Review</button>` : ""}
+        </div>
+      </div></li>`;
+}
+function v3WaitingHtml(a){
+  const w = assigneeOf(a);
+  return `<li class="v3-attn lv-waiting"><span class="v3-attn-glyph" aria-hidden="true">○</span><div class="v3-attn-copy">
+      <p class="v3-attn-title">${esc(w ? w.name : "Someone")} hasn’t confirmed</p>
+      <p class="v3-attn-detail">${esc(entityLabel(a.targetType, a.targetId))}</p>
+      <div class="v3-attn-actions"><button type="button" class="v3-btn" data-v3-confirm="${esc(a.id)}">Mark confirmed</button></div></div></li>`;
+}
+function v3AttentionBody(){
+  const att = v3Attention();
+  const waitingIncidents = att.open.filter(i=>i.level === "waiting");
+  return `${att.needs.length ? `<ul class="v3-attn-list">${att.needs.map(v3AttnItemHtml).join("")}</ul>`
+        : `<p class="v3-clear"><span class="v3-status-icon" aria-hidden="true"><svg viewBox="0 0 16 16"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg></span>Everything is on track.</p>`}
+      ${waitingIncidents.length || att.waiting.length ? `<h3 class="v3-sheet-h">Waiting for confirmation</h3><ul class="v3-attn-list">${waitingIncidents.map(v3AttnItemHtml).join("")}${att.waiting.map(v3WaitingHtml).join("")}</ul>` : ""}
+      ${att.resolved.length ? `<details class="v3-resolved"><summary>Resolved today (${att.resolved.length})</summary><ul class="v3-attn-list">${att.resolved.map(v3AttnItemHtml).join("")}</ul></details>` : ""}
+      <p class="v3-legend"><b>Acknowledge</b> tells everyone it’s being handled. <b>Resolve</b> means it’s fixed. Changes stay on this device.</p>`;
+}
+function v3OpenAttention(opener){
+  const render = d=>{
+    d.querySelector(".v3-sheet-body").innerHTML = v3AttentionBody();
+    wire(d); applyFaces(d);
+  };
+  const act = (d, li, fn, key)=>{
+    /* After a change the list redraws; focus goes to the same item's new
+       control (Undo, Reopen) or, if the item left the list, to the sheet's
+       first control, so keyboard and screen-reader users never land on the page body. */
+    const go = ()=>{ fn(); render(d); v3RefreshHome(); const s = document.getElementById("ops-live-status"); if(s) s.textContent = "Updated.";
+      const k = key ? CSS.escape(key) : null;
+      const target = (k && d.querySelector(`[data-v3-unack="${k}"],[data-v3-ack="${k}"],[data-v3-reopen="${k}"],[data-v3-resolve="${k}"]`)) || d.querySelector(".v3-sheet-body button, .v3-sheet-body summary") || d.querySelector("[data-v3-close]");
+      target?.focus({preventScroll:false}); };
+    if(li && !v3Reduced()){ li.classList.add("is-leaving"); setTimeout(go, 260); } else go();
+  };
+  const wire = d=>{
+    d.querySelectorAll("[data-v3-ack]").forEach(b=>b.addEventListener("click", ()=>act(d, null, ()=>v3SetAttention(b.getAttribute("data-v3-ack"), "ack"), b.getAttribute("data-v3-ack"))));
+    d.querySelectorAll("[data-v3-unack]").forEach(b=>b.addEventListener("click", ()=>act(d, null, ()=>v3SetAttention(b.getAttribute("data-v3-unack"), null), b.getAttribute("data-v3-unack"))));
+    d.querySelectorAll("[data-v3-resolve]").forEach(b=>b.addEventListener("click", ()=>act(d, b.closest("li"), ()=>v3SetAttention(b.getAttribute("data-v3-resolve"), "resolved"), b.getAttribute("data-v3-resolve"))));
+    d.querySelectorAll("[data-v3-reopen]").forEach(b=>b.addEventListener("click", ()=>act(d, null, ()=>v3SetAttention(b.getAttribute("data-v3-reopen"), null), b.getAttribute("data-v3-reopen"))));
+    d.querySelectorAll("[data-v3-confirm]").forEach(b=>b.addEventListener("click", ()=>act(d, b.closest("li"), ()=>{ const st = v3Load(V3_KEYS.ATTN); st["asn:" + b.getAttribute("data-v3-confirm")] = {state:"ack", at:now().toISOString()}; v3Save(V3_KEYS.ATTN, st); })));
+    d.querySelectorAll("[data-v3-review]").forEach(b=>b.addEventListener("click", ()=>{ const raw = b.getAttribute("data-v3-review"); const cut = raw.indexOf(":"); v3CloseSheet(); setTimeout(()=>openDrawer(raw.slice(0,cut), raw.slice(cut+1)), v3Reduced() ? 0 : 200); }));
+  };
+  v3OpenSheet(opener, "Needs attention", esc(fmtDate(now(), {weekday:'long', month:'short', day:'numeric'})) + " · " + esc(fmtTime(now())), v3AttentionBody(), wire);
+}
+
+/* My tasks sheet */
+function v3MyTasksBody(meId){
+  const me = person(meId);
+  if(!me){
+    const helpers = data.people.filter(p=>p.notes).sort((a,b)=>a.name.localeCompare(b.name));
+    return `<p class="v3-sheet-lead">Who are you? We’ll remember on this device.</p>
+      <ul class="v3-people">${helpers.map(p=>`<li><button type="button" class="v3-person" data-v3-me="${p.id}">${v3Face(p.name)}<span><b>${esc(p.name)}</b><small>${esc(p.notes)}</small></span></button></li>`).join("")}</ul>`;
+  }
+  const t = now().getTime();
+  const items = timelineItemsForPersonToday(meId);
+  const cues = dayOfResponsibilitiesForPerson(meId).filter(r=>isSameDay(new Date(r.time), now()));
+  const doneCues = v3CueDone();
+  const row = (id, time, title, detail, done, kind)=>`<li class="v3-task ${done?'is-done':''}">
+      <button type="button" class="v3-check" data-v3-done="${kind}:${id}" aria-pressed="${done}" aria-label="${done ? "Mark not done" : "Mark done"}: ${esc(title)}"><svg viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg></button>
+      <span class="v3-task-copy"><span class="v3-task-time">${esc(time)}</span><span class="v3-task-title">${esc(title)}</span>${detail ? `<span class="v3-task-detail">${esc(detail)}</span>` : ""}</span></li>`;
+  const all = [
+    ...cues.map(r=>({t:new Date(r.time).getTime(), html:row(r.id, fmtTime(r.time), r.title, r.detail, !!doneCues[r.id], "cue")})),
+    ...items.map(i=>({t:new Date(i.time).getTime(), html:row(i.id, displayTimeLabel(i), i.title, i.notes, !!i.completedAt, "item")}))
+  ].sort((a,b)=>a.t-b.t);
+  const list = all.filter(x=>x.t >= t - 30*60000), earlier = all.filter(x=>x.t < t - 30*60000);
+  return `<p class="v3-sheet-lead">${v3Face(me.name)}<span><b>${esc(me.name)}</b> · ${esc(me.notes || me.role || "")}</span></p>
+    ${list.length ? `<ul class="v3-tasks">${list.map(x=>x.html).join("")}</ul>` : `<p class="v3-empty">Nothing else for you today. Enjoy the celebration.</p>`}
+    ${earlier.length ? `<details class="v3-resolved"><summary>Earlier today (${earlier.length})</summary><ul class="v3-tasks">${earlier.map(x=>x.html).join("")}</ul></details>` : ""}
+    <button type="button" class="v3-link" data-v3-switch>Not ${esc(firstName(me.name))}? Choose someone else</button>`;
+}
+function v3OpenMyTasks(opener){
+  const wire = d=>{
+    d.querySelectorAll("[data-v3-me]").forEach(b=>b.addEventListener("click", ()=>{ v3Save(V3_KEYS.ME, {id:b.getAttribute("data-v3-me")}); refresh(d); (d.querySelector(".v3-sheet-body .v3-check, .v3-sheet-body summary, .v3-sheet-body .v3-link") || d.querySelector("[data-v3-close]"))?.focus(); }));
+    d.querySelectorAll("[data-v3-switch]").forEach(b=>b.addEventListener("click", ()=>{ v3Save(V3_KEYS.ME, {}); refresh(d); d.querySelector(".v3-sheet-body [data-v3-me]")?.focus(); }));
+    d.querySelectorAll("[data-v3-done]").forEach(b=>b.addEventListener("click", ()=>{
+      const [kind, id] = b.getAttribute("data-v3-done").split(":");
+      const li = b.closest("li"); const willBeDone = !li.classList.contains("is-done");
+      if(kind === "cue"){ const s = v3CueDone(); if(willBeDone) s[id] = now().toISOString(); else delete s[id]; v3Save(V3_KEYS.CUE_DONE, s); }
+      else { if(willBeDone) markItemComplete(id); else reopenItem(id); }
+      li.classList.toggle("is-done", willBeDone); b.setAttribute("aria-pressed", String(willBeDone));
+      b.setAttribute("aria-label", `${willBeDone ? "Mark not done" : "Mark done"}: ${li.querySelector(".v3-task-title").textContent}`);
+      const s = document.getElementById("ops-live-status"); if(s) s.textContent = willBeDone ? "Marked done." : "Marked not done.";
+      v3RefreshHome();
+    }));
+  };
+  const refresh = d=>{ d.querySelector(".v3-sheet-body").innerHTML = v3MyTasksBody((v3Load(V3_KEYS.ME)||{}).id); wire(d); applyFaces(d); };
+  v3OpenSheet(opener, "My tasks", "Today", v3MyTasksBody((v3Load(V3_KEYS.ME)||{}).id), wire);
+}
+
+/* Demo clock sheet: the header clock is the control. */
+function v3DemoBody(){
+  const cur = state.simDate ? localDateTimeValue(now()) : "";
+  const groups = [];
+  OPS_DEMO_MOMENTS.forEach(m=>{ let g = groups.find(x=>x.name === m.group); if(!g){ g = {name:m.group, items:[]}; groups.push(g); } g.items.push(m); });
+  return `<p class="v3-sheet-lead">Preview the app at any moment of the weekend. Guest has the same moments.</p>
+    <div class="v3-moments">${groups.map(g=>`<div class="v3-moment-day"><p class="v3-moment-group">${esc({Thu:"Thursday",Fri:"Friday",Sat:"Saturday",Sun:"Sunday"}[g.name] || g.name)}</p>
+      ${g.items.map(m=>`<button type="button" class="v3-moment ${m.value === cur ? "is-on" : ""}" data-demo-at="${m.value}" ${m.value === cur ? 'aria-current="true"' : ""}><span>${esc(m.label)}</span><small>${esc(fmtTime(m.value + ":00"))}</small></button>`).join("")}</div>`).join("")}</div>
+    <div class="v3-custom"><label for="v3-demo-custom">Or choose a date and time</label>
+      <div class="v3-custom-row"><input id="v3-demo-custom" type="datetime-local" value="${localDateTimeValue(now())}"><button type="button" class="v3-btn" data-v3-demo-apply>Go</button></div></div>
+    <div class="v3-demo-foot"><button type="button" class="v3-btn is-quiet" data-v3-demo-live>Use the real time</button>${guestMomentLink()}</div>
+    <p class="v3-legend">Fictional wedding for a portfolio demo. Changes stay in this browser.</p>`;
+}
+function v3SetDemo(value){
+  if(value){ const d = new Date(value); if(Number.isNaN(d.getTime())) return; state.simDate = d.toISOString(); try{ localStorage.setItem(LS_KEYS.SIM_DATE, state.simDate); }catch(e){} }
+  else { state.simDate = null; try{ localStorage.removeItem(LS_KEYS.SIM_DATE); }catch(e){} }
+  state.view = "mission"; state.timelineEventId = null; state.missionEventId = null;
+  v3CloseSheet();
+  document.documentElement.classList.add("v3-moment-change");
+  renderShell(); renderActiveView(); window.scrollTo(0,0);
+  setTimeout(()=>document.documentElement.classList.remove("v3-moment-change"), 700);
+  const s = document.getElementById("ops-live-status"); if(s) s.textContent = `Showing ${fmtDate(now(),{weekday:'long'})} ${fmtTime(now())}.`;
+}
+function v3OpenDemo(opener){
+  v3OpenSheet(opener, "Demo clock", state.simDate ? `Showing ${esc(fmtDate(now(),{weekday:'short', month:'short', day:'numeric'}))} · ${esc(fmtTime(now()))}` : "Showing the real time", v3DemoBody(), d=>{
+    d.querySelectorAll("[data-demo-at]").forEach(b=>b.addEventListener("click", ()=>v3SetDemo(b.getAttribute("data-demo-at"))));
+    d.querySelector("[data-v3-demo-apply]")?.addEventListener("click", ()=>v3SetDemo(d.querySelector("#v3-demo-custom").value));
+    d.querySelector("[data-v3-demo-live]")?.addEventListener("click", ()=>v3SetDemo(null));
+    d.querySelector(".v3-moment.is-on")?.scrollIntoView({block:"nearest"});
+  });
+}
+
+
 function boot(){
   loadPersisted();
   wireGlobalEvents();
+  applyOpsHash();
   enterTeamApp();
 
 
@@ -5075,17 +5953,28 @@ function boot(){
     if(document.getElementById("drawer").classList.contains("open") ||
        document.getElementById("search-overlay").classList.contains("open") ||
        document.getElementById("seating-overlay")?.classList.contains("open")) return;
-    if(state.planningMode && state.view === "mission") renderMissionControl();
+    updateClockStrip();
+    if(state.planningMode && state.view === "mission"){
+      const pane = document.getElementById("view-mission");
+      const focusKey = document.activeElement && pane && pane.contains(document.activeElement) ? document.activeElement.getAttribute("data-open-drawer") : null;
+      const y = window.scrollY;
+      renderMissionControl();
+      window.scrollTo(0, y);
+      if(focusKey) pane.querySelector(`[data-open-drawer="${CSS.escape(focusKey)}"]`)?.focus({preventScroll:true});
+    }
     if(state.planningMode && state.view === "timeline"){
       const pane = document.getElementById("view-timeline");
       if(!pane || pane.querySelector("input:focus,textarea:focus,select:focus")) return;
       const controls = [...pane.querySelectorAll("button,a,summary")];
       const focusedIndex = controls.indexOf(document.activeElement);
       const openPhases = [...pane.querySelectorAll("details")].map(d=>d.open);
+      const y = window.scrollY;
       renderTimeline();
       pane.querySelectorAll("details").forEach((d,i)=>{ if(i < openPhases.length) d.open = openPhases[i]; });
+      window.scrollTo(0, y);
       if(focusedIndex >= 0) pane.querySelectorAll("button,a,summary")[focusedIndex]?.focus({preventScroll:true});
     }
+    applyMeters(document); applyFaces(document);
   }, 30000);
 }
 

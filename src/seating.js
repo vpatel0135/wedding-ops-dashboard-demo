@@ -3,105 +3,105 @@ const RECEPTION_SEATING_TABLES = [
   {
     "number": 1,
     "guests": [
-      "Demo Guest 1",
-      "Demo Guest 2",
-      "Demo Guest 3",
-      "Demo Guest 4",
-      "Demo Guest 5",
-      "Demo Guest 6",
-      "Demo Guest 7",
-      "Demo Guest 8"
+      "Alex Morgan",
+      "Casey Brooks",
+      "Taylor Reed",
+      "Riley Lane",
+      "Sunita Shah",
+      "Raj Mehra",
+      "Lata Mehra",
+      "Vikram Shah"
     ]
   },
   {
     "number": 2,
     "guests": [
-      "Demo Guest 9",
-      "Demo Guest 10",
-      "Demo Guest 11",
-      "Demo Guest 12",
-      "Demo Guest 13",
-      "Demo Guest 14",
-      "Demo Guest 15",
-      "Demo Guest 16"
+      "Jamie Park",
+      "Cameron Stone",
+      "Morgan Lee",
+      "Avery Chen",
+      "Jordan Blake",
+      "Quinn Patel",
+      "Harper Ellis",
+      "Rowan Fox"
     ]
   },
   {
     "number": 3,
     "guests": [
-      "Demo Guest 17",
-      "Demo Guest 18",
-      "Demo Guest 19",
-      "Demo Guest 20",
-      "Demo Guest 21",
-      "Demo Guest 22",
-      "Demo Guest 23",
-      "Demo Guest 24"
+      "Robin Hart",
+      "Sam Hart",
+      "Drew Quinn",
+      "Skyler Quinn",
+      "Ananya Iyer",
+      "Rahul Iyer",
+      "Elena Ruiz",
+      "Marco Ruiz"
     ]
   },
   {
     "number": 4,
     "guests": [
-      "Demo Guest 25",
-      "Demo Guest 26",
-      "Demo Guest 27",
-      "Demo Guest 28",
-      "Demo Guest 29",
-      "Demo Guest 30",
-      "Demo Guest 31",
-      "Demo Guest 32"
+      "Farah Ali",
+      "Omar Ali",
+      "Grace Kim",
+      "Daniel Kim",
+      "Hannah Weiss",
+      "Leo Weiss",
+      "Mira Sen",
+      "Arun Sen"
     ]
   },
   {
     "number": 5,
     "guests": [
-      "Demo Guest 33",
-      "Demo Guest 34",
-      "Demo Guest 35",
-      "Demo Guest 36",
-      "Demo Guest 37",
-      "Demo Guest 38",
-      "Demo Guest 39",
-      "Demo Guest 40"
+      "Nora Bell",
+      "Felix Bell",
+      "Chloe Martin",
+      "Ethan Martin",
+      "Sofia Rossi",
+      "Luca Rossi",
+      "Ivy Turner",
+      "Noah Turner"
     ]
   },
   {
     "number": 6,
     "guests": [
-      "Demo Guest 41",
-      "Demo Guest 42",
-      "Demo Guest 43",
-      "Demo Guest 44",
-      "Demo Guest 45",
-      "Demo Guest 46",
-      "Demo Guest 47",
-      "Demo Guest 48"
+      "Kiran Bose",
+      "Lakshmi Bose",
+      "Hari Menon",
+      "Gita Menon",
+      "Suresh Nair",
+      "Uma Nair",
+      "Deepak Joshi",
+      "Rekha Joshi"
     ]
   },
   {
     "number": 7,
     "guests": [
-      "Demo Guest 49",
-      "Demo Guest 50",
-      "Demo Guest 51",
-      "Demo Guest 52",
-      "Demo Guest 53",
-      "Demo Guest 54",
-      "Demo Guest 55",
-      "Demo Guest 56"
+      "Morgan Hayes",
+      "Blake Carter",
+      "Jess Romero",
+      "Theo Grant",
+      "Lena Novak",
+      "Max Novak",
+      "Ada Lin",
+      "Ben Lin"
     ]
   },
   {
     "number": 8,
     "guests": [
-      "Demo Guest 57",
-      "Demo Guest 58",
-      "Demo Guest 59",
-      "Demo Guest 60",
-      "Demo Guest 61",
-      "Demo Guest 62",
-      "Demo Guest 63",
-      "Demo Guest 64"
+      "Aarav Shah",
+      "Vihaan Shah",
+      "Anvi Kapoor",
+      "Reyansh Kapoor",
+      "Kiara Desai",
+      "Ishaan Desai",
+      "Saanvi Rao",
+      "Arjun Rao"
     ]
   }
 ];
