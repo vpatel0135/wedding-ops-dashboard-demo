@@ -1,8 +1,9 @@
 # Production deployment
 
+**Current portfolio demo** — [Open Operations](https://vivek.build/demos/wedding-ops). The dated checks below describe the original deployment.
+
 Verified October 28, 2026 (America/New_York).
 
-- Public URL: https://ops.sidvivah26.com/
 - Azure default URL: https://gray-ocean-0a1a4710f.3.azurestaticapps.net/
 - Resource group: `rg-eus2p-wedops-01`
 - Static Web App: `stapp-eus2p-wedops-01`
@@ -28,4 +29,4 @@ This is a public portfolio demo. Edits remain in each visitor's browser, with no
 
 ## Custom domain verification — October 29, 2026
 
-`ops.sidvivah26.com` is routed through a Netlify DNS CNAME to the Azure default hostname (TTL 300). Terraform manages the Azure custom-domain binding using CNAME delegation. The custom domain loaded the fictional portfolio dashboard over trusted HTTPS in Safari, with no certificate warning. The guest, SIT, apex and Hawaii DNS records were not changed. LinkedIn updates remain deferred until separately requested.
+`The original operations hostname` is routed through a Netlify DNS CNAME to the Azure default hostname (TTL 300). Terraform manages the Azure custom-domain binding using CNAME delegation. The custom domain loaded the fictional portfolio dashboard over trusted HTTPS in Safari, with no certificate warning. The guest, SIT, apex and Hawaii DNS records were not changed. LinkedIn updates remain deferred until separately requested.

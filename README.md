@@ -1,6 +1,10 @@
 # Event Operations Dashboard Demo
 
-**Live demo:** https://ops.sidvivah26.com/
+**Live demo:** https://vivek.build/demos/wedding-ops
+
+[Explore Wedding OS](https://vivek.build/work#wedding-os) · [Guest](https://vivek.build/demos/wedding-guest) · [Operations](https://vivek.build/demos/wedding-ops) · [Gallery](https://vivek.build/demos/wedding-gallery)
+
+The portfolio serves a version-pinned build with its own page analytics. The deployment notes describe the separate original hosting environment.
 
 A public, interactive portfolio copy of an event operations dashboard built to coordinate a multi-day wedding. The original layout and operational workflows are retained, with a standalone fictional dataset. This repository begins with a fresh Git history.
 
