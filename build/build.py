@@ -23,7 +23,7 @@ html, count = re.subn(
 assert count == 1, 'Expected exactly one script placeholder'
 SITE.mkdir(exist_ok=True)
 (SITE / 'index.html').write_text(html)
-(SITE / 'styles.css').write_text(style_match.group(1) + '\n' + (SRC / 'ops-programme.css').read_text() + '\n' + (SRC / 'ops-v3.css').read_text())
+(SITE / 'styles.css').write_text(style_match.group(1) + '\n' + (SRC / 'ops-programme.css').read_text() + '\n' + (SRC / 'ops-v3.css').read_text() + '\n' + (SRC / 'ops-v4.css').read_text())
 (SITE / 'app.js').write_text('\n'.join(parts) + '\n')
 (SITE / 'telemetry.js').write_text((SRC / 'telemetry.js').read_text())
 shutil.copyfile(SRC / 'vendor' / 'applicationinsights-web.min.js', SITE / 'applicationinsights-web.min.js')
