@@ -3,10 +3,10 @@ const RECEPTION_SEATING_TABLES = [
   {
     "number": 1,
     "guests": [
-      "Alex Morgan",
-      "Casey Brooks",
-      "Taylor Reed",
-      "Riley Lane",
+      "Hansa Shah",
+      "Mahesh Shah",
+      "Pushpa Mehra",
+      "Naresh Mehra",
       "Sunita Shah",
       "Raj Mehra",
       "Lata Mehra",
@@ -35,15 +35,15 @@ const RECEPTION_SEATING_TABLES = [
       "Skyler Quinn",
       "Ananya Iyer",
       "Rahul Iyer",
-      "Elena Ruiz",
-      "Marco Ruiz"
+      "Camila Ortega",
+      "Mateo Ortega"
     ]
   },
   {
     "number": 4,
     "guests": [
-      "Farah Ali",
-      "Omar Ali",
+      "Zara Hussain",
+      "Imran Hussain",
       "Grace Kim",
       "Daniel Kim",
       "Hannah Weiss",

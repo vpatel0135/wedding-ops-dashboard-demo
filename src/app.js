@@ -909,18 +909,25 @@ function opsThemeEvent(){
   return currentLiveEvent() || nextUpcomingEvent() || data.events[data.events.length-1] || null;
 }
 
+/* V4 themes follow the clock, never the screen: Guest and Ops share the
+   rule (event-moment.js) and the guest-facing windows, so both apps dress
+   for the same celebration at the same minute. */
+function opsMoment(){
+  const windows = typeof EVENT_GUEST_WINDOWS !== "undefined" ? EVENT_GUEST_WINDOWS : {};
+  return weddingMoment(data.events.map(e=>({
+    key: e.id.replace(/^event_/, ""),
+    start: celebrationStart(e),
+    end: windows[e.id] ? `${e.date}T${windows[e.id][1]}:00` : e.endTime
+  })), now());
+}
 function opsThemeClass(){
-  const earliestEvent = [...data.events].sort((a,b)=>new Date(a.startTime)-new Date(b.startTime))[0];
-  const hasExplicitOrLiveEvent = (state.view !== "mission" && state.timelineEventId && ev(state.timelineEventId)) || (state.missionEventId && ev(state.missionEventId)) || currentLiveEvent();
-  if(!hasExplicitOrLiveEvent && earliestEvent && now() < new Date(earliestEvent.startTime)){
-    return "ops-theme-countdown";
-  }
-  const event = opsThemeEvent();
-  return event ? `ops-theme-${event.id.replace(/^event_/,"")}` : "ops-theme-default";
+  const m = opsMoment();
+  return `ops-theme-${m.theme === "invite" ? "countdown" : m.theme === "keepsake" ? "default" : m.theme}`;
 }
 function applyOpsTheme(){
+  applyWeddingMoment(opsMoment());
   const app = document.getElementById("app");
-  if(app) app.className = opsThemeClass();
+  if(app) app.className = opsThemeClass() + " o4";
   const spotlight = document.getElementById("side-event-spotlight");
   if(spotlight) spotlight.innerHTML = sidebarEventSpotlightHtml();
 }
@@ -1660,7 +1667,7 @@ const NAV_ITEMS = [
   {id:"mission",   label:"Now",      short:"Now",      icon:ICONS.mission},
   {id:"timeline",  label:"Schedule", short:"Schedule", icon:ICONS.timeline},
   {id:"tasks",     label:"Responsibilities", short:"Tasks", icon:ICONS.clipboard},
-  {id:"directory", label:"Contacts", short:"Contacts", icon:ICONS.directory}
+  {id:"directory", label:"People & contacts", short:"People", icon:ICONS.directory}
 ];
 function navItems(){ return NAV_ITEMS; }
 
@@ -1778,67 +1785,9 @@ function clockShellHtml(where){
 }
 function renderShell(){
   const app = document.getElementById("app");
-  app.className = opsThemeClass();
-  app.innerHTML = `
-    <nav class="sidebar" aria-label="Main navigation">
-      <button class="brand" id="logo-btn-desktop">
-        <span class="brand-mark seal" aria-hidden="true">AJ</span>
-        <span class="brand-text">
-          <span class="brand-title">Anika &amp; Jay</span>
-          <span class="brand-sub">Event Operations</span>
-        </span>
-      </button>
-      <div class="side-wedding-date">June 10–13, 2027</div>
-      ${clockShellHtml("side")}
-      <div class="return-slot" data-return-slot>${returnChipHtml()}</div>
-      <section class="side-event-spotlight" id="side-event-spotlight" aria-label="Event spotlight">${sidebarEventSpotlightHtml()}</section>
-      <div class="side-nav-heading">Your event guide</div>
-      ${navItems().map(n=>`
-        <button class="side-btn ${state.view===n.id?'active':''}" data-nav="${n.id}" ${state.view===n.id?'aria-current="page"':''}>
-          <span class="side-nav-icon" aria-hidden="true">${n.icon}</span>
-          <span class="side-nav-copy"><span>${n.label}</span><small aria-hidden="true">${({mission:'What’s happening now',timeline:'Every activity, in order',tasks:'Who’s doing what',directory:'Family, vendors, venues'})[n.id]||''}</small></span>
-          <span class="side-nav-arrow" aria-hidden="true">›</span>
-        </button>
-      `).join("")}
-      <button class="search-pill side-search" id="global-search-btn" aria-keyshortcuts="Meta+K Control+K">
-        ${ICONS.search}<span>Search everything</span><span class="kbd" aria-hidden="true">⌘K</span>
-      </button>
-      <div class="side-footer">
-
-        <button class="side-footer-link" id="manage-wedding-btn">${ICONS.settings} Manage</button>
-      </div>
-    </nav>
-    <div class="app-main">
-      <div class="topbar">
-        <button class="brand" id="logo-btn-mobile">
-          <span class="brand-mark seal" aria-hidden="true">AJ</span>
-          <span class="brand-text">
-            <span class="brand-title">Anika &amp; Jay</span>
-            <span class="brand-sub">Event Operations</span>
-          </span><span class="visually-hidden">, home</span>
-        </button>
-        ${clockShellHtml("top")}
-        <div class="topbar-actions">
-          <button class="icon-btn" id="global-search-btn-mobile" aria-label="Search everything">${ICONS.search}</button>
-          <button class="icon-btn" id="manage-wedding-btn-mobile" aria-label="Manage Wedding">${ICONS.settings}</button>
-        </div>
-      </div>
-      <div class="mobile-clock-row return-slot" data-return-slot>${returnChipHtml()}</div>
-      ${opsInstallBannerHtml()}
-      <main id="view-mission" class="view"></main>
-      <main id="view-timeline" class="view"></main>
-      <main id="view-tasks" class="view"></main>
-      <main id="view-directory" class="view"></main>
-      <main id="view-manage" class="view"></main>
-    </div>
-    <nav class="bottom-nav" aria-label="Bottom navigation">
-      ${NAV_ITEMS.map(n=>`
-        <button class="nav-btn ${state.view===n.id ? 'active':''}" data-nav="${n.id}" ${state.view===n.id?'aria-current="page"':''}>
-          <span class="mobile-nav-icon" aria-hidden="true">${n.icon}</span><span>${n.short}</span>
-        </button>
-      `).join("")}
-    </nav>
-  `;
+  applyWeddingMoment(opsMoment());
+  app.className = opsThemeClass() + " o4";
+  app.innerHTML = o4ShellHtml();
   wireShellEvents();
 }
 
@@ -1848,17 +1797,10 @@ function wireShellEvents(){
     try { localStorage.setItem('wedding_ops_install_dismissed', '1'); } catch(e) {}
     event.currentTarget.closest('.ops-install-banner').remove();
   });
-  document.querySelectorAll("[data-nav]").forEach(btn=>{
-    btn.addEventListener("click", ()=>{
-      const target = btn.getAttribute("data-nav");
-      if(target === "timeline") state.timelineEventId = null; // Schedule always opens on the event picker
-      if(target === "tasks"){ state.taskScopeId = null; state.taskScopeReturnsToHub = false; } // Tasks always opens on the scope picker
-      if(target === "directory") state.contactsFilter = ""; // Contacts always opens unfiltered
-      state.view = target;
-      renderShell();
-      renderActiveView();
-      window.scrollTo(0, 0);
-    });
+  /* V4: every tab and sidebar entry goes through o4Go, which resets the
+     view's sub-state (Schedule opens on the picker, Contacts unfiltered…). */
+  document.querySelectorAll("#app > .sidebar [data-nav], #app > .bottom-nav [data-nav]").forEach(btn=>{
+    btn.addEventListener("click", ()=>o4Go(btn.getAttribute("data-nav")));
   });
   const logoHandler = makeLogoTapHandler();
   const lb1 = document.getElementById("logo-btn-desktop");
@@ -1931,13 +1873,23 @@ function renderActiveView(){
   } else if(state.view === "manage"){
     document.getElementById("view-manage").classList.add("active");
     renderManageWedding();
+  } else if(state.view === "mine"){
+    document.getElementById("view-mine").classList.add("active");
+    renderMine();
+  } else if(state.view === "attention"){
+    document.getElementById("view-attention").classList.add("active");
+    renderAttention();
+  } else if(state.view === "more"){
+    document.getElementById("view-more").classList.add("active");
+    renderMoreV4();
   }
+  if(["directory","tasks","manage","attention"].includes(state.view)) o4AddBackLink(state.view);
   /* Every view gets one level-one heading; views whose design has no
      visible title get a hidden one named after the tab. */
   const active = document.querySelector(".view.active");
   if(active && !active.querySelector("h1")){
     const n = NAV_ITEMS.find(x=>x.id === state.view);
-    active.insertAdjacentHTML("afterbegin", `<h1 class="visually-hidden">${esc(n ? n.label : "Manage the wedding")}</h1>`);
+    active.insertAdjacentHTML("afterbegin", `<h1 class="visually-hidden">${esc(n ? n.label : "Event workspaces")}</h1>`);
   }
   syncOpsHash();
   updateClockStrip();
@@ -1967,8 +1919,8 @@ function renderManageLanding(el){
   const sortedEvents = [...data.events].sort((a,b)=>new Date(a.startTime)-new Date(b.startTime));
 
   el.innerHTML = `
-    <div class="section-head"><span class="section-title">Manage Wedding</span></div>
-    <p data-layout="font-size-12-5px-color-var-ink-faint-margin">Advanced tools — not shown to Guests, and not part of the everyday Home/Schedule/Tasks/Contacts flow.</p>
+    <h1 class="o4-h1" tabindex="-1">Event workspaces</h1>
+    <p class="o4-sub">For coordinators: each event’s plan, people and transport, plus the full directory and backups.</p>
 
     <div class="section">
       <div class="drawer-section-title">Event Workspaces</div>
@@ -2070,8 +2022,10 @@ function renderMissionControl(){
   const phase = getPhase();
 
   
-  if(phase === "week"){ renderDayOfHome(el); return; }
-  if(phase === "planning"){ renderPlanningHomeV3(el); return; }
+  /* V4: one calm home for every phase (V3 homes kept below, unused). */
+  if(phase === "week"){ renderHomeV4(el); return; }
+  if(phase === "planning"){ renderPlanningHomeV4(el); return; }
+  if(phase === "post"){ renderPostHomeV4(el); return; }
 
   const alerts = computeAlerts().sort((a,b)=>severityRank(a.severity)-severityRank(b.severity));
   const heroHtml = phase === "planning" ? heroPlanning(alerts) : heroPostWedding();
@@ -2799,12 +2753,7 @@ function renderTimelineEventPicker(el){
   });
 
   el.innerHTML = `
-    <div class="section-head">
-      <span class="section-title">Schedule</span>
-    </div>
-    <div class="schedule-tools">
-      <a class="btn" href="${esc(ALL_AUDIO_DOWNLOAD_URL)}" download="demo-audio-notice.txt">${ICONS.music} Demo audio information</a>
-    </div>
+    <header class="o4-head"><h1 class="o4-h1" tabindex="-1">Schedule</h1><p class="o4-sub">Every event of the weekend. Open one for its run of show.</p></header>
     ${[...dayGroups.entries()].map(([day, dayEvents])=>`
       <div class="section-head v3-day-head"><h2 class="section-title v3-group-title">${esc(fmtDate(day+"T12:00:00",{weekday:'long', month:'long', day:'numeric'}))}</h2></div>
       <div class="studio-events-grid timeline-event-grid">
@@ -2820,6 +2769,7 @@ function renderTimelineEventPicker(el){
         }).join("")}
       </div>
     `).join("")}
+    <p class="o4-colophon"><a class="o4-textlink is-quiet" href="${esc(ALL_AUDIO_DOWNLOAD_URL)}" download="demo-audio-notice.txt">About the demo music (text file)</a></p>
   `;
   el.querySelectorAll("[data-timeline-open-event]").forEach(b=>b.addEventListener("click", ()=>{
     state.timelineEventId = b.getAttribute("data-timeline-open-event");
@@ -2992,7 +2942,7 @@ const DIRECTORY_SECTIONS = [
 
 function renderDirectory(el){
   el.innerHTML = `
-    <button class="studio-back" data-manage-back>${ICONS.chevron} Manage Wedding</button>
+    <button class="studio-back" data-manage-back>${ICONS.chevron} Event workspaces</button>
     <div class="section-head"><span class="section-title">Directory</span></div>
     <div class="grid" id="dir-cats"></div>
   `;
@@ -3946,7 +3896,7 @@ function renderEventWorkspace(el, eventId){
   }
 
   el.innerHTML = `
-    <button class="studio-back" data-mission-back>${ICONS.chevron} Manage Wedding</button>
+    <button class="studio-back" data-mission-back>${ICONS.chevron} Event workspaces</button>
     <div class="studio-event-head">
       <div class="studio-event-head-eyebrow">${fmtDate(e.startTime,{weekday:'long', month:'long', day:'numeric'})}</div>
       <h1 class="studio-event-head-title">${esc(e.title)}</h1>
@@ -5080,8 +5030,8 @@ function wirePlanningDrawer(drawer, type, id){
        re-render the sheet with that row in the same spot, stamped "Saved";
        wandering into search or contacts shows a "Back to <row>" chip.
    ========================================================================== */
-const OPS_ROUTE_SLUGS = {mission:"now", timeline:"schedule", tasks:"responsibilities", directory:"contacts", manage:"manage"};
-const OPS_SLUG_VIEWS = {now:"mission", schedule:"timeline", responsibilities:"tasks", contacts:"directory", manage:"manage"};
+const OPS_ROUTE_SLUGS = {mission:"now", mine:"mine", attention:"attention", timeline:"schedule", tasks:"responsibilities", directory:"contacts", manage:"manage", more:"more"};
+const OPS_SLUG_VIEWS = {now:"mission", mine:"mine", attention:"attention", schedule:"timeline", responsibilities:"tasks", contacts:"directory", manage:"manage", more:"more"};
 const opsPlaceMemory = new Map();
 let opsSuppressHashPush = false;
 function opsHashFor(){
@@ -5749,9 +5699,12 @@ function v3WireHome(el){
 }
 function v3RefreshHome(){
   const el = document.getElementById("view-mission");
-  if(state.view !== "mission" || !el || getPhase() !== "week") return;
+  refreshShellCounts();
+  if(state.view === "attention"){ const y = window.scrollY; renderAttention(); window.scrollTo(0, y); return; }
+  if(state.view === "mine"){ const y = window.scrollY; renderMine(); window.scrollTo(0, y); return; }
+  if(state.view !== "mission" || !el) return;
   const y = window.scrollY;
-  renderDayOfHome(el);
+  renderMissionControl();
   window.scrollTo(0, y);
 }
 
@@ -5940,6 +5893,478 @@ function v3OpenDemo(opener){
 }
 
 
+
+/* ==========================================================================
+   OPS V4 — "Calm by default" (2026-12-17)
+   --------------------------------------------------------------------------
+   The people opening Ops are parents, cousins and friends with one job each,
+   usually on a phone, usually mid-conversation. V3 still greeted them with a
+   dashboard. V4 greets them with three plain answers, in this order:
+
+     Now              what is happening (and what follows it)
+     You              what you, personally, have to do
+     Needs attention  one line: either "on track" or how many things are not
+
+   Each answer opens its own page. Everything a coordinator needs (the full
+   run of show, every responsibility, event workspaces, search, backups) is
+   still here, one level down under More, and in the desktop sidebar.
+
+   Navigation: Home · My tasks · Schedule · More (phones), a sidebar on wide
+   screens. Routes: #/now, #/mine, #/attention, #/schedule[/<event>],
+   #/contacts, #/responsibilities, #/manage, #/more. State a visitor changes
+   stays in this browser (ops_demo_v3_* keys are kept so V3 visitors keep
+   their marks).
+   ========================================================================== */
+const O4_NAV = [
+  {id:"mission", label:"Home", icon:"home"},
+  {id:"mine", label:"My tasks", icon:"mine"},
+  {id:"timeline", label:"Schedule", icon:"schedule"},
+  {id:"more", label:"More", icon:"more"}
+];
+const O4_ICONS = {
+  home:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 11.2 12 4.5l8 6.7V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/></svg>',
+  mine:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="m8.4 12.3 2.4 2.4 4.8-5.2"/></svg>',
+  schedule:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 5h13M7 12h13M7 19h13"/><circle cx="3.6" cy="5" r=".9" fill="currentColor"/><circle cx="3.6" cy="12" r=".9" fill="currentColor"/><circle cx="3.6" cy="19" r=".9" fill="currentColor"/></svg>',
+  more:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="5.5" cy="12" r="1.2" fill="currentColor"/><circle cx="12" cy="12" r="1.2" fill="currentColor"/><circle cx="18.5" cy="12" r="1.2" fill="currentColor"/></svg>',
+  people:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8.5" r="3.2"/><path d="M3.5 19c.8-3.2 3-4.8 5.5-4.8s4.7 1.6 5.5 4.8"/><path d="M15.5 5.6a3 3 0 0 1 0 5.8M17.5 14.6c1.6.6 2.7 2 3.1 4.4"/></svg>',
+  flag:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 21V4M5 4.5h11l-2 4 2 4H5"/></svg>',
+  list:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></svg>',
+  layers:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 4 8.5 4.5L12 13 3.5 8.5z"/><path d="m3.5 12.5 8.5 4.5 8.5-4.5M3.5 16.5 12 21l8.5-4.5"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="6.5"/><path d="m20 20-4.2-4.2"/></svg>',
+  chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>',
+  back:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
+  check:'<svg viewBox="0 0 16 16" aria-hidden="true"><path pathLength="1" d="M3 8.5l3.2 3L13 4.5"/></svg>',
+  dot:'<svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="4"/></svg>'
+};
+function o4Wide(){ return !!(window.matchMedia && window.matchMedia("(min-width: 1024px)").matches); }
+function o4Me(){ const id = (v3Load(V3_KEYS.ME) || {}).id; return id ? person(id) : null; }
+function o4DemoText(){ return state.simDate ? `${fmtDate(now(),{weekday:'short'})} ${fmtTime(now())}` : "Real time"; }
+function o4Status(msg){ const s = document.getElementById("ops-live-status"); if(s){ s.textContent = ""; setTimeout(()=>{ s.textContent = msg; }, 40); } }
+function o4Go(view){
+  state.view = view;
+  if(view === "timeline") state.timelineEventId = null;
+  if(view === "tasks"){ state.taskScopeId = null; state.taskScopeReturnsToHub = false; }
+  if(view === "directory") state.contactsFilter = "";
+  if(view === "manage"){ state.missionDrill = null; state.missionEventId = null; }
+  renderShell(); renderActiveView(); window.scrollTo(0, 0);
+  const pane = document.querySelector(".view.active");
+  if(pane){ pane.classList.add("o4-enter"); setTimeout(()=>pane.classList.remove("o4-enter"), 400); }
+  pane?.querySelector("h1")?.focus({preventScroll:true});
+}
+function o4TabOf(view){
+  if(view === "mission") return "mission";
+  if(view === "mine") return "mine";
+  if(view === "timeline") return "timeline";
+  return "more";
+}
+
+/* ---------- Shell ---------- */
+function o4ShellHtml(){
+  const tab = o4TabOf(state.view);
+  const side = (id, label, icon, sub)=>`<button type="button" class="o4-side-btn ${state.view===id?'is-on':''}" data-nav="${id}" ${state.view===id?'aria-current="page"':''}>${O4_ICONS[icon] || ""}<span>${esc(label)}</span>${sub ? `<small>${sub}</small>` : ""}</button>`;
+  const att = getPhase() === "week" ? v3Attention() : null;
+  const attN = att ? att.needs.length : 0;
+  return `
+    <nav class="sidebar o4-sidebar" aria-label="Main navigation">
+      <button class="o4-brand" id="logo-btn-desktop" type="button"><span class="o4-seal" aria-hidden="true">A<i>&amp;</i>J</span><span class="o4-brand-copy"><span class="o4-brand-name">Anika &amp; Jay</span><span class="o4-brand-sub">Wedding helpers</span></span></button>
+      <div class="o4-side-group">
+        ${side("mission","Home","home")}
+        ${side("mine","My tasks","mine")}
+        ${side("timeline","Schedule","schedule")}
+        ${side("directory","People","people")}
+      </div>
+      <p class="o4-side-label">Coordinating</p>
+      <div class="o4-side-group is-quiet">
+        ${side("attention","Needs attention","flag", attN ? `<span class="o4-count">${attN}</span>` : "")}
+        ${side("tasks","Responsibilities","list")}
+        ${side("manage","Event workspaces","layers")}
+        <button type="button" class="o4-side-btn" id="global-search-btn" aria-keyshortcuts="Meta+K Control+K">${O4_ICONS.search}<span>Search</span><small class="o4-kbd" aria-hidden="true">⌘K</small></button>
+      </div>
+      <div class="return-slot o4-return" data-return-slot>${returnChipHtml()}</div>
+      <button type="button" class="o4-demo is-side" data-v3-demo aria-haspopup="dialog"><span class="o4-demo-dot" aria-hidden="true"></span><span class="o4-demo-time">${esc(o4DemoText())}</span><span class="visually-hidden">. Demo clock and about this demo</span></button>
+    </nav>
+    <div class="app-main o4-main">
+      <header class="topbar o4-top">
+        <button class="o4-brand" id="logo-btn-mobile" type="button"><span class="o4-seal" aria-hidden="true">A<i>&amp;</i>J</span><span class="o4-brand-name">Wedding helpers</span><span class="visually-hidden">, home</span></button>
+        <button type="button" class="o4-demo" data-v3-demo aria-haspopup="dialog"><span class="o4-demo-dot" aria-hidden="true"></span><span class="o4-demo-time">${esc(o4DemoText())}</span><span class="visually-hidden">. Demo clock and about this demo</span></button>
+      </header>
+      <div class="mobile-clock-row return-slot o4-return-m" data-return-slot>${returnChipHtml()}</div>
+      <main id="view-mission" class="view"></main>
+      <main id="view-mine" class="view"></main>
+      <main id="view-attention" class="view"></main>
+      <main id="view-timeline" class="view"></main>
+      <main id="view-tasks" class="view"></main>
+      <main id="view-directory" class="view"></main>
+      <main id="view-manage" class="view"></main>
+      <main id="view-more" class="view"></main>
+    </div>
+    <nav class="bottom-nav o4-tabs" aria-label="Sections">
+      ${O4_NAV.map(n=>`<button type="button" class="o4-tab ${tab===n.id?'is-on':''}" data-nav="${n.id}" ${tab===n.id?'aria-current="page"':''}>${O4_ICONS[n.icon]}<span>${esc(n.label)}</span>${n.id==="more" && attN ? `<span class="o4-tab-dot" aria-hidden="true"></span><span class="visually-hidden"> (${attN} need attention)</span>` : ""}</button>`).join("")}
+    </nav>`;
+}
+
+/* ---------- Home ---------- */
+function o4NowModel(){
+  const liveItem = currentLiveItem();
+  const liveEvent = liveItem ? ev(liveItem.eventId) : currentLiveEvent();
+  if(liveItem){
+    const e = ev(liveItem.eventId);
+    const tracks = e && e.id === VIDHI_EVENT_ID ? vidhiComputeTracks(itemsForEvent(e.id)) : null;
+    const endMs = endTimeOf(liveItem), startMs = new Date(liveItem.time).getTime();
+    const left = Math.max(0, Math.round((endMs - now().getTime())/60000));
+    const frac = Math.max(0, Math.min(1, (now().getTime() - startMs) / Math.max(1, endMs - startMs)));
+    return {kind:"live", event:e, item:liveItem, tracks: tracks && tracks.isDual ? tracks : null, left, frac, endMs};
+  }
+  if(liveEvent) return {kind:"between", event:liveEvent};
+  const upcomingToday = todaysEvents().find(e=>new Date(e.startTime) > now());
+  const target = upcomingToday || nextMajorEvent();
+  if(target) return {kind:"waiting", event:target};
+  return {kind:"done"};
+}
+function o4NowHtml(m){
+  const pal = m.event ? m.event.id : "";
+  if(m.kind === "done") return `<section class="o4-now is-done" aria-labelledby="o4-now-title"><p class="o4-eyebrow">All done</p><h1 class="o4-title" id="o4-now-title" tabindex="-1">The weekend is complete</h1><p class="o4-meta">Thank you for helping.</p></section>`;
+  if(m.kind === "waiting" || m.kind === "between"){
+    const e = m.event;
+    const lead = primaryAssignmentOf("event", e.id), leadW = lead ? assigneeOf(lead) : null;
+    const started = new Date(e.startTime) <= now();
+    return `<section class="o4-now is-waiting" data-event-palette="${pal}" aria-labelledby="o4-now-title">
+        <span class="o4-art" aria-hidden="true">${opsArt(eventKey(e))}</span>
+        <p class="o4-eyebrow">${started ? `<span class="o4-lamp is-live" aria-hidden="true"></span>Happening now` : `Next · ${esc(relativeDayWord(e.startTime))} at ${esc(fmtTime(e.startTime))}`}</p>
+        <h1 class="o4-title" id="o4-now-title" tabindex="-1"><button type="button" class="o4-title-btn" data-open-drawer="event:${e.id}">${esc(e.title)}</button></h1>
+        <p class="o4-meta">${started ? `Until ${esc(fmtTime(e.endTime))}` : esc(countdownLabel(e.startTime).replace(/^in /, "Starts in "))} · ${esc(venueOf(e.venueId)?.name || "")}${leadW ? ` · ${esc(firstName(leadW.name))} leads` : ""}</p>
+      </section>`;
+  }
+  const e = m.event;
+  if(m.tracks){
+    const side = (label, st)=>{
+      const strip = x=>x ? x.title.replace(/^(Jay|Anika)’s Side — /, "") : "";
+      const cur = st.current, o = cur ? ownerLabelFor(cur) : null;
+      return `<div class="o4-track"><p class="o4-track-label">${esc(label)}</p>${cur ? `<button type="button" class="o4-track-now" data-open-drawer="timelineItem:${cur.id}">${esc(strip(cur))}</button>` : `<p class="o4-track-now is-idle">Between rituals</p>`}${o ? `<p class="o4-track-who">${esc(o.text)}</p>` : ""}</div>`;
+    };
+    return `<section class="o4-now is-dual" data-event-palette="${pal}" aria-labelledby="o4-now-title">
+        <span class="o4-art" aria-hidden="true">${opsArt(eventKey(e))}</span>
+        <p class="o4-eyebrow"><span class="o4-lamp is-live" aria-hidden="true"></span>Now · ${esc(e.title)}</p>
+        <h1 class="o4-title" id="o4-now-title" tabindex="-1">Both sides at once</h1>
+        <div class="o4-tracks">${side("Jay’s side", m.tracks.partnerOne || m.tracks.alex)}${side("Anika’s side", m.tracks.partnerTwo || m.tracks.jordan)}</div>
+        <p class="o4-meta">Together again at ${esc(m.tracks.merge.title)}, ${esc(fmtTime(m.tracks.merge.time))}</p>
+      </section>`;
+  }
+  const o = ownerLabelFor(m.item);
+  const tone = m.left <= 3 ? "late" : m.left <= 10 ? "soon" : "calm";
+  return `<section class="o4-now tone-${tone}" data-event-palette="${pal}" aria-labelledby="o4-now-title">
+      <span class="o4-art" aria-hidden="true">${opsArt(eventKey(e))}</span>
+      <p class="o4-eyebrow"><span class="o4-lamp is-live" aria-hidden="true"></span>Now · ${esc(e ? e.title : "")}</p>
+      <h1 class="o4-title" id="o4-now-title" tabindex="-1"><button type="button" class="o4-title-btn" data-open-drawer="timelineItem:${m.item.id}">${esc(m.item.title)}</button></h1>
+      <p class="o4-meta"><b>${esc(minutesLabel(m.left))} left</b> · until ${esc(fmtTime(m.endMs))} · ${esc(o.text)}</p>
+      <div class="o4-progress" role="img" aria-label="${Math.round(m.frac*100)} percent of this activity has passed"><span data-w="${(m.frac*100).toFixed(1)}%"></span></div>
+    </section>`;
+}
+function o4ThenHtml(m){
+  if(m.kind !== "live" || m.tracks) return "";
+  const next = nextUpcomingItem();
+  if(!next) return "";
+  const o = ownerLabelFor(next);
+  return `<button type="button" class="o4-then" data-open-drawer="timelineItem:${next.id}" data-event-palette="${next.eventId}">
+      <span class="o4-then-label">Then</span>
+      <span class="o4-then-main"><span class="o4-then-title">${esc(next.title)}</span><span class="o4-then-meta">${esc(displayTimeLabel(next))} · ${esc(countdownLabel(next.time))} · ${esc(firstName(o.text))}</span></span>
+      ${O4_ICONS.chev}
+    </button>`;
+}
+/* Everything the signed-in helper has to do today, with what's done. */
+function o4MyWork(me){
+  if(!me) return null;
+  const t = now().getTime();
+  const doneCues = v3CueDone();
+  const cues = dayOfResponsibilitiesForPerson(me.id).filter(r=>isSameDay(new Date(r.time), now()))
+    .map(r=>({kind:"cue", id:r.id, t:new Date(r.time).getTime(), time:fmtTime(r.time), title:r.title, detail:r.detail, done:!!doneCues[r.id], eventId:r.eventId}));
+  const items = timelineItemsForPersonToday(me.id)
+    .map(i=>({kind:"item", id:i.id, t:new Date(i.time).getTime(), time:displayTimeLabel(i), title:i.title, detail:i.notes || "", done:!!i.completedAt, eventId:i.eventId}));
+  const confirm = assignmentsForPerson(me.id).filter(a=>{ const e = eventOfAssignmentTarget(a); return e && isSameDay(new Date(e.startTime), now()) && !isAcknowledged(a) && !a.completedAt && a.assigneeType === "person"; })
+    .map(a=>({kind:"asn", id:a.id, title:entityLabel(a.targetType, a.targetId), role:roleMeta(a.role).label}));
+  const all = [...cues, ...items].sort((a,b)=>a.t-b.t);
+  const open = all.filter(x=>!x.done);
+  /* Anything that started more than 45 minutes ago and was never ticked
+     is folded into "Earlier today" rather than shouting "This hour". */
+  const earlier = open.filter(x=>x.t < t - 45*60000);
+  const soon = open.filter(x=>x.t >= t - 45*60000 && x.t <= t + 60*60000);
+  const later = open.filter(x=>x.t > t + 60*60000);
+  const done = all.filter(x=>x.done);
+  return {confirm, earlier, soon, later, done, all, open: [...soon, ...later]};
+}
+function o4YouHtml(){
+  const me = o4Me();
+  if(!me) return `<button type="button" class="o4-row" data-nav="mine">
+      <span class="o4-row-icon is-quiet" aria-hidden="true">${O4_ICONS.mine}</span>
+      <span class="o4-row-copy"><span class="o4-row-title">See your tasks</span><span class="o4-row-sub">Choose your name once and we’ll remember it on this phone</span></span>${O4_ICONS.chev}</button>`;
+  const w = o4MyWork(me);
+  const n = w.soon.length + w.confirm.length;
+  const first = w.confirm[0] ? `Please confirm: ${w.confirm[0].title}` : w.soon[0] ? `${w.soon[0].time} · ${w.soon[0].title}` : w.later[0] ? `Next: ${w.later[0].title} at ${w.later[0].time}` : "Enjoy the celebration";
+  const title = n ? `${n} thing${n===1?"":"s"} for you this hour` : w.later.length ? "Nothing for you this hour" : "You’re all set for today";
+  return `<button type="button" class="o4-row ${n ? "is-active" : "is-calm"}" data-nav="mine">
+      <span class="o4-row-icon" aria-hidden="true">${n ? `<b>${n}</b>` : O4_ICONS.check}</span>
+      <span class="o4-row-copy"><span class="o4-row-title">${esc(title)}</span><span class="o4-row-sub">${esc(firstName(me.name))} · ${esc(first)}</span></span>${O4_ICONS.chev}</button>`;
+}
+function o4AttentionRowHtml(att){
+  const n = att.needs.length;
+  const waiting = att.waiting.length + att.open.filter(i=>i.level === "waiting").length;
+  if(!n) return `<button type="button" class="o4-row is-calm" data-nav="attention">
+      <span class="o4-row-icon is-ok" aria-hidden="true">${O4_ICONS.check}</span>
+      <span class="o4-row-copy"><span class="o4-row-title">Everything is on track</span><span class="o4-row-sub">${waiting ? `${waiting} waiting for a confirmation` : att.resolved.length ? `${att.resolved.length} sorted out earlier today` : "Nothing needs anyone right now"}</span></span>${O4_ICONS.chev}</button>`;
+  const top = att.needs[0];
+  const lv = top.level;
+  return `<button type="button" class="o4-row is-alert lv-${lv}" data-nav="attention">
+      <span class="o4-row-icon" aria-hidden="true"><b>${n}</b></span>
+      <span class="o4-row-copy"><span class="o4-row-title">${n === 1 ? "1 thing needs attention" : `${n} things need attention`}</span><span class="o4-row-sub">${esc(top.title)}${n > 1 ? ` and ${n-1} more` : ""}</span></span>${O4_ICONS.chev}</button>`;
+}
+function o4ContextLinkHtml(e){
+  if(!e) return "";
+  if(e.id === "event_reception") return `<button type="button" class="o4-textlink" data-open-seating="true">Find a guest’s table</button>`;
+  if(e.id === "event_wedding") return `<button type="button" class="o4-textlink" data-open-drawer="photoGroups:">Photo groups</button>`;
+  return `<button type="button" class="o4-textlink" data-open-drawer="venue:${e.venueId}">${esc(venueOf(e.venueId)?.name || "Venue")} details</button>`;
+}
+function o4ComingUpHtml(){
+  const t = now().getTime();
+  const todayIds = new Set(todaysEvents().map(e=>e.id));
+  const later = allItemsSorted().filter(it=>todayIds.has(it.eventId) && new Date(it.time).getTime() > t && effectiveStatus(it) !== "complete").slice(0, 7);
+  if(!later.length) return "";
+  return `<aside class="o4-aside" aria-labelledby="o4-aside-title"><h2 class="o4-aside-title" id="o4-aside-title">Later today</h2>
+      <ol class="o4-list">${later.map(it=>{ const o = ownerLabelFor(it); return `<li><button type="button" class="o4-line" data-open-drawer="timelineItem:${it.id}"><span class="o4-line-time">${esc(displayTimeLabel(it))}</span><span class="o4-line-title">${esc(it.title)}</span><span class="o4-line-who">${esc(firstName(o.text))}</span></button></li>`; }).join("")}</ol>
+      <button type="button" class="o4-textlink" data-v3-schedule>Full run of show</button></aside>`;
+}
+function renderHomeV4(el){
+  const m = o4NowModel();
+  const att = v3Attention();
+  const e = m.event || null;
+  const aside = o4Wide() ? o4ComingUpHtml() : "";
+  el.innerHTML = `
+    <div class="o4-home ${aside ? "" : "is-single"}">
+      <div class="o4-glance">
+        ${o4NowHtml(m)}
+        ${o4ThenHtml(m)}
+        <div class="o4-rows">
+          ${o4YouHtml()}
+          ${o4AttentionRowHtml(att)}
+        </div>
+        <div class="o4-quiet-links">${o4ContextLinkHtml(m.kind === "live" ? e : null)}<button type="button" class="o4-textlink is-quiet" data-open-drawer="emergencyContacts:">Emergency contacts</button></div>
+      </div>
+      ${aside}
+    </div>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  o4WireCommon(el);
+}
+function renderPlanningHomeV4(el){
+  const start = weddingWeekBounds().start;
+  const days = daysUntil(start);
+  const first = [...data.events].sort((a,b)=>new Date(a.startTime)-new Date(b.startTime))[0];
+  const open = sortTasks(openTasks());
+  const thisWeek = open.filter(t=>t.dueDate && new Date(t.dueDate+"T23:59:59").getTime() - now().getTime() <= 7*86400000);
+  const overdue = open.filter(isOverdue);
+  const me = o4Me();
+  const mine = me ? openTasksForPerson(me.id) : [];
+  el.innerHTML = `
+    <div class="o4-home is-single">
+      <div class="o4-glance">
+        <section class="o4-now is-waiting" data-event-palette="${first ? first.id : ""}" aria-labelledby="o4-now-title">
+          <span class="o4-art" aria-hidden="true">${opsArt(eventKey(first))}</span>
+          <p class="o4-eyebrow">The weekend starts ${esc(fmtDate(start+"T12:00:00",{weekday:'long', month:'long', day:'numeric'}))}</p>
+          <h1 class="o4-title" id="o4-now-title" tabindex="-1">${days} day${days===1?"":"s"} to go</h1>
+          <p class="o4-meta">First up: ${esc(first ? first.title : "")}, ${esc(fmtTime(first ? first.startTime : start))} at ${esc(first ? (venueOf(first.venueId)?.name || "") : "")}</p>
+        </section>
+        <div class="o4-rows">
+          ${me ? `<button type="button" class="o4-row ${mine.length ? "is-active" : "is-calm"}" data-nav="mine"><span class="o4-row-icon" aria-hidden="true">${mine.length ? `<b>${mine.length}</b>` : O4_ICONS.check}</span><span class="o4-row-copy"><span class="o4-row-title">${mine.length ? `${mine.length} planning item${mine.length===1?"":"s"} with your name` : "Nothing on your list"}</span><span class="o4-row-sub">${esc(firstName(me.name))}${mine[0] ? ` · ${esc(mine[0].title)}` : ""}</span></span>${O4_ICONS.chev}</button>` : o4YouHtml()}
+          <button type="button" class="o4-row ${overdue.length ? "is-alert lv-delay" : thisWeek.length ? "is-active" : "is-calm"}" data-nav="tasks">
+            <span class="o4-row-icon ${!thisWeek.length && !overdue.length ? "is-ok" : ""}" aria-hidden="true">${thisWeek.length || overdue.length ? `<b>${thisWeek.length || overdue.length}</b>` : O4_ICONS.check}</span>
+            <span class="o4-row-copy"><span class="o4-row-title">${thisWeek.length ? `${thisWeek.length} to finish this week` : "Planning is on track"}</span><span class="o4-row-sub">${open.length} open in total${overdue.length ? ` · ${overdue.length} overdue` : ""}${thisWeek[0] ? ` · ${esc(thisWeek[0].title)}` : ""}</span></span>${O4_ICONS.chev}</button>
+        </div>
+      </div>
+    </div>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  o4WireCommon(el);
+}
+function renderPostHomeV4(el){
+  const r = planningReadiness();
+  el.innerHTML = `
+    <div class="o4-home is-single">
+      <div class="o4-glance">
+        <section class="o4-now is-done" data-event-palette="event_farewell" aria-labelledby="o4-now-title">
+          <span class="o4-art" aria-hidden="true">${opsArt("farewell")}</span>
+          <p class="o4-eyebrow">Archive</p>
+          <h1 class="o4-title" id="o4-now-title" tabindex="-1">${esc(data.wedding.coupleNames)} are married</h1>
+          <p class="o4-meta">All ${data.events.length} events are complete and ${r.done} of ${r.total} planning items are closed. The schedule, contacts and notes stay here for thank-you cards and vendor follow-ups.</p>
+        </section>
+        <div class="o4-rows">
+          <button type="button" class="o4-row is-calm" data-nav="timeline"><span class="o4-row-icon is-ok" aria-hidden="true">${O4_ICONS.check}</span><span class="o4-row-copy"><span class="o4-row-title">Look back at the schedule</span><span class="o4-row-sub">Every event, moment and who ran it</span></span>${O4_ICONS.chev}</button>
+          <button type="button" class="o4-row is-calm" data-nav="directory"><span class="o4-row-icon is-quiet" aria-hidden="true">${O4_ICONS.people}</span><span class="o4-row-copy"><span class="o4-row-title">People and vendors</span><span class="o4-row-sub">For thank-you notes and final payments</span></span>${O4_ICONS.chev}</button>
+        </div>
+      </div>
+    </div>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  o4WireCommon(el);
+}
+function o4WireCommon(el){
+  el.querySelectorAll("[data-nav]").forEach(b=>b.addEventListener("click", ()=>o4Go(b.getAttribute("data-nav"))));
+  el.querySelectorAll("[data-v3-schedule]").forEach(b=>b.addEventListener("click", ()=>jumpToNow()));
+  wireDrawerTriggers(el);
+  applyMeters(el); applyFaces(el);
+}
+function o4RefreshHome(){
+  const el = document.getElementById("view-mission");
+  if(state.view !== "mission" || !el) return;
+  const y = window.scrollY;
+  renderMissionControl();
+  window.scrollTo(0, y);
+}
+
+/* ---------- My tasks ---------- */
+function o4TaskRowHtml(x){
+  return `<li class="o4-task ${x.done ? "is-done" : ""}" data-task="${x.kind}:${x.id}">
+      <button type="button" class="o4-check" data-o4-done="${x.kind}:${x.id}" aria-pressed="${x.done}" aria-label="${x.done ? "Mark not done" : "Mark done"}: ${esc(x.title)}">${O4_ICONS.check}</button>
+      <span class="o4-task-copy"><span class="o4-task-time">${esc(x.time)}${x.eventId && ev(x.eventId) ? ` · ${esc(ev(x.eventId).title)}` : ""}</span><span class="o4-task-title">${esc(x.title)}</span>${x.detail ? `<span class="o4-task-detail">${esc(x.detail)}</span>` : ""}</span>
+    </li>`;
+}
+function renderMine(){
+  const el = document.getElementById("view-mine");
+  const me = o4Me();
+  if(!me){
+    const helpers = data.people.filter(p=>p.notes).sort((a,b)=>a.name.localeCompare(b.name));
+    el.innerHTML = `<header class="o4-head"><h1 class="o4-h1" tabindex="-1">Who’s helping?</h1><p class="o4-sub">Choose your name. This phone will remember it, and you can change it any time.</p></header>
+      <div class="o4-field">${O4_ICONS.search}<input type="search" id="o4-me-q" placeholder="Search your name" autocomplete="off" aria-label="Search your name"></div>
+      <ul class="o4-people">${helpers.map(p=>`<li data-me-text="${esc((p.name + " " + p.notes).toLowerCase())}"><button type="button" class="o4-person" data-o4-me="${p.id}">${v3Face(p.name)}<span><b>${esc(p.name)}</b><small>${esc(p.notes)}</small></span>${O4_ICONS.chev}</button></li>`).join("")}</ul>`;
+    const q = el.querySelector("#o4-me-q");
+    q.addEventListener("input", ()=>{ const v = q.value.trim().toLowerCase(); el.querySelectorAll("[data-me-text]").forEach(li=>{ li.hidden = !!v && !li.getAttribute("data-me-text").includes(v); }); });
+    el.querySelectorAll("[data-o4-me]").forEach(b=>b.addEventListener("click", ()=>{ v3Save(V3_KEYS.ME, {id:b.getAttribute("data-o4-me")}); renderMine(); el.querySelector("h1")?.focus({preventScroll:true}); o4Status(`Showing tasks for ${person(b.getAttribute("data-o4-me"))?.name || ""}.`); refreshShellCounts(); }));
+    applyFaces(el);
+    return;
+  }
+  const w = o4MyWork(me);
+  const week = getPhase() === "week";
+  const planningTasks = openTasksForPerson(me.id);
+  const nothing = !w.confirm.length && !w.open.length;
+  el.innerHTML = `<header class="o4-head">
+      <p class="o4-eyebrow is-plain">${esc(fmtDate(now(),{weekday:'long', month:'long', day:'numeric'}))}</p>
+      <h1 class="o4-h1" tabindex="-1">${esc(firstName(me.name))}’s tasks</h1>
+      <p class="o4-sub">${esc(me.notes || me.role || "")}</p>
+    </header>
+    ${w.confirm.length ? `<section class="o4-sec" aria-labelledby="o4-confirm"><h2 class="o4-h2" id="o4-confirm">Please confirm</h2><p class="o4-sec-note">Let the coordinators know you’ve got these.</p>
+      <ul class="o4-confirms">${w.confirm.map(a=>`<li class="o4-confirm"><span class="o4-confirm-copy"><b>${esc(a.title)}</b><small>${esc(a.role)}</small></span><button type="button" class="o4-btn is-primary" data-o4-ack="${a.id}">Got it</button></li>`).join("")}</ul></section>` : ""}
+    ${week ? (nothing ? `<div class="o4-calm"><span class="o4-calm-mark" aria-hidden="true">${O4_ICONS.check}</span><p class="o4-calm-title">${w.earlier.length ? "Nothing else coming up today" : w.done.length ? "That’s everything for today" : "Nothing on your list today"}</p><p class="o4-calm-sub">Enjoy the celebration. If anything comes up, it will show here.</p></div>` : `
+      ${w.soon.length ? `<section class="o4-sec" aria-labelledby="o4-soon"><h2 class="o4-h2" id="o4-soon">This hour</h2><ul class="o4-tasks">${w.soon.map(o4TaskRowHtml).join("")}</ul></section>` : ""}
+      ${w.later.length ? `<section class="o4-sec" aria-labelledby="o4-later"><h2 class="o4-h2" id="o4-later">Later today</h2><ul class="o4-tasks">${w.later.map(o4TaskRowHtml).join("")}</ul></section>` : ""}`) : ""}
+    ${w.earlier.length ? `<details class="o4-done-list"><summary>Earlier today, not ticked off <span>${w.earlier.length}</span></summary><ul class="o4-tasks">${w.earlier.map(o4TaskRowHtml).join("")}</ul></details>` : ""}
+    ${w.done.length ? `<details class="o4-done-list"><summary>Done today <span>${w.done.length}</span></summary><ul class="o4-tasks">${w.done.map(o4TaskRowHtml).join("")}</ul></details>` : ""}
+    ${planningTasks.length ? `<details class="o4-done-list" ${week ? "" : "open"}><summary>Planning to-dos <span>${planningTasks.length}</span></summary><ul class="o4-plan">${planningTasks.map(t=>`<li><button type="button" class="o4-line" data-open-drawer="task:${t.id}"><span class="o4-line-time">${t.dueDate ? esc(fmtDate(t.dueDate+"T12:00:00",{month:'short', day:'numeric'})) : "No date"}</span><span class="o4-line-title">${esc(t.title)}</span></button></li>`).join("")}</ul></details>` : ""}
+    <button type="button" class="o4-textlink is-quiet" data-o4-switch>Not ${esc(firstName(me.name))}? Choose someone else</button>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  el.querySelectorAll("[data-o4-done]").forEach(b=>b.addEventListener("click", ()=>{
+    const [kind, id] = b.getAttribute("data-o4-done").split(":");
+    const li = b.closest("li"); const willBeDone = !li.classList.contains("is-done");
+    if(kind === "cue"){ const s = v3CueDone(); if(willBeDone) s[id] = now().toISOString(); else delete s[id]; v3Save(V3_KEYS.CUE_DONE, s); }
+    else { if(willBeDone) markItemComplete(id); else reopenItem(id); }
+    li.classList.toggle("is-done", willBeDone); b.setAttribute("aria-pressed", String(willBeDone));
+    if(willBeDone) li.classList.add("is-completing");
+    o4Status(willBeDone ? "Marked done." : "Marked not done.");
+    setTimeout(()=>{ renderMine(); const back = el.querySelector(`[data-o4-done="${CSS.escape(kind+":"+id)}"]`); (back || el.querySelector(".o4-check, h1"))?.focus({preventScroll:true}); refreshShellCounts(); }, v3Reduced() ? 0 : 650);
+  }));
+  el.querySelectorAll("[data-o4-ack]").forEach(b=>b.addEventListener("click", ()=>{
+    acknowledgeAssignment(b.getAttribute("data-o4-ack"));
+    const li = b.closest("li"); li.classList.add("is-confirmed"); b.textContent = "Confirmed"; b.disabled = true;
+    o4Status("Confirmed. The coordinators can see you’ve got it.");
+    setTimeout(()=>{ renderMine(); el.querySelector(".o4-check, h1")?.focus({preventScroll:true}); refreshShellCounts(); }, v3Reduced() ? 0 : 900);
+  }));
+  el.querySelector("[data-o4-switch]")?.addEventListener("click", ()=>{ v3Save(V3_KEYS.ME, {}); renderMine(); el.querySelector("#o4-me-q")?.focus(); });
+  wireDrawerTriggers(el);
+}
+
+/* ---------- Needs attention ---------- */
+function renderAttention(){
+  const el = document.getElementById("view-attention");
+  const att = v3Attention();
+  el.innerHTML = `<header class="o4-head"><p class="o4-eyebrow is-plain">${esc(fmtDate(now(), {weekday:'long', month:'short', day:'numeric'}))} · ${esc(fmtTime(now()))}</p><h1 class="o4-h1" tabindex="-1">Needs attention</h1></header>
+    <div class="o4-attn">${v3AttentionBody().replace(/<h3 /g, "<h2 ").replace(/<\/h3>/g, "</h2>")}</div>
+    <div class="visually-hidden" aria-live="polite" id="ops-live-status"></div>`;
+  const act = (li, fn, key)=>{
+    const go = ()=>{ fn(); renderAttention(); refreshShellCounts(); o4Status("Updated.");
+      const k = key ? CSS.escape(key) : null;
+      const target = (k && el.querySelector(`[data-v3-unack="${k}"],[data-v3-ack="${k}"],[data-v3-reopen="${k}"],[data-v3-resolve="${k}"]`)) || el.querySelector(".o4-attn button, .o4-attn summary") || el.querySelector("h1");
+      target?.focus({preventScroll:true}); };
+    if(li && !v3Reduced()){ li.classList.add("is-leaving"); setTimeout(go, 260); } else go();
+  };
+  el.querySelectorAll("[data-v3-ack]").forEach(b=>b.addEventListener("click", ()=>act(null, ()=>v3SetAttention(b.getAttribute("data-v3-ack"), "ack"), b.getAttribute("data-v3-ack"))));
+  el.querySelectorAll("[data-v3-unack]").forEach(b=>b.addEventListener("click", ()=>act(null, ()=>v3SetAttention(b.getAttribute("data-v3-unack"), null), b.getAttribute("data-v3-unack"))));
+  el.querySelectorAll("[data-v3-resolve]").forEach(b=>b.addEventListener("click", ()=>act(b.closest("li"), ()=>v3SetAttention(b.getAttribute("data-v3-resolve"), "resolved"), b.getAttribute("data-v3-resolve"))));
+  el.querySelectorAll("[data-v3-reopen]").forEach(b=>b.addEventListener("click", ()=>act(null, ()=>v3SetAttention(b.getAttribute("data-v3-reopen"), null), b.getAttribute("data-v3-reopen"))));
+  el.querySelectorAll("[data-v3-confirm]").forEach(b=>b.addEventListener("click", ()=>act(b.closest("li"), ()=>{ const st = v3Load(V3_KEYS.ATTN); st["asn:" + b.getAttribute("data-v3-confirm")] = {state:"ack", at:now().toISOString()}; v3Save(V3_KEYS.ATTN, st); })));
+  el.querySelectorAll("[data-v3-review]").forEach(b=>b.addEventListener("click", ()=>{ const raw = b.getAttribute("data-v3-review"); const cut = raw.indexOf(":"); openDrawer(raw.slice(0,cut), raw.slice(cut+1)); }));
+  applyFaces(el);
+}
+function refreshShellCounts(){
+  const att = getPhase() === "week" ? v3Attention() : null;
+  const n = att ? att.needs.length : 0;
+  document.querySelectorAll('.o4-side-btn[data-nav="attention"] small').forEach(s=>s.remove());
+  if(n) document.querySelector('.o4-side-btn[data-nav="attention"]')?.insertAdjacentHTML("beforeend", `<small><span class="o4-count">${n}</span></small>`);
+  const more = document.querySelector('.o4-tab[data-nav="more"]');
+  if(more){ more.querySelectorAll(".o4-tab-dot,.visually-hidden").forEach(x=>x.remove()); if(n) more.insertAdjacentHTML("beforeend", `<span class="o4-tab-dot" aria-hidden="true"></span><span class="visually-hidden"> (${n} need attention)</span>`); }
+}
+
+/* ---------- More ---------- */
+function renderMoreV4(){
+  const el = document.getElementById("view-more");
+  const att = getPhase() === "week" ? v3Attention() : null;
+  const n = att ? att.needs.length : 0;
+  const row = (attrs, title, sub, extra)=>`<button type="button" class="o4-list-row" ${attrs}><span class="o4-list-copy"><b>${title}</b>${sub ? `<small>${sub}</small>` : ""}</span>${extra || ""}${O4_ICONS.chev}</button>`;
+  const isAppleMobile = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const isAndroid = /Android/i.test(navigator.userAgent);
+  const canInstall = (isAppleMobile || isAndroid) && !isOpsStandalone();
+  el.innerHTML = `<header class="o4-head"><h1 class="o4-h1" tabindex="-1">More</h1></header>
+    <section class="o4-sec" aria-labelledby="o4-m1"><h2 class="o4-h2 is-label" id="o4-m1">Everyday</h2>
+      <div class="o4-list-group">
+        ${row('data-nav="directory"', "People &amp; contacts", "Family, helpers, vendors and venues")}
+        ${row('data-open-seating="true"', "Seating", "Find any guest’s table")}
+        ${row('data-open-drawer="photoGroups:"', "Photo groups", "Who’s in each group, in order")}
+        ${row('data-open-drawer="emergencyContacts:"', "Emergency contacts", "Coordinator, venue and 911")}
+      </div>
+    </section>
+    <section class="o4-sec" aria-labelledby="o4-m2"><h2 class="o4-h2 is-label" id="o4-m2">For coordinators</h2>
+      <div class="o4-list-group">
+        ${row('data-nav="attention"', "Needs attention", n ? `${n} open now` : "Everything is on track", n ? `<span class="o4-count">${n}</span>` : "")}
+        ${row('data-nav="tasks"', "All responsibilities", "Who’s doing what, by event")}
+        ${row('data-nav="manage"', "Event workspaces", "Plans, people and transport for each event, backups")}
+        ${row('data-o4-search', "Search everything", "People, vendors, events, venues")}
+      </div>
+    </section>
+    <section class="o4-sec" aria-labelledby="o4-m3"><h2 class="o4-h2 is-label" id="o4-m3">This app</h2>
+      <div class="o4-list-group">
+        ${row('data-v3-demo aria-haspopup="dialog"', "About this demo", `Fictional wedding · showing ${esc(o4DemoText())}`)}
+        ${isOpsStandalone() ? row('data-o4-refresh', "Refresh", "Get the latest from the coordinators") : ""}
+      </div>
+      ${canInstall ? `<details class="o4-install"><summary>Add Ops to your Home Screen</summary>${isAndroid
+        ? `<ol><li>Open this site in Chrome.</li><li>Tap the three-dot menu, then <b>Add to Home screen</b> or <b>Install</b>.</li><li>Confirm with <b>Install</b> or <b>Add</b>.</li></ol>`
+        : `<ol><li>Open this site in Safari.</li><li>Tap Share (the square with an arrow).</li><li>Choose <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`}<p>No download needed.</p></details>` : ""}
+    </section>
+    <p class="o4-colophon">Portfolio demo · Fictional data · Changes stay in this browser</p>`;
+  el.querySelectorAll("[data-nav]").forEach(b=>b.addEventListener("click", ()=>o4Go(b.getAttribute("data-nav"))));
+  el.querySelector("[data-o4-search]")?.addEventListener("click", openSearch);
+  el.querySelector("[data-o4-refresh]")?.addEventListener("click", ()=>location.reload());
+  el.querySelectorAll("[data-v3-demo]").forEach(b=>b.addEventListener("click", ()=>v3OpenDemo(b)));
+  wireDrawerTriggers(el);
+}
+/* Secondary views get a back link to More, so a helper who wandered in
+   always has an obvious way out. */
+function o4BackToMoreHtml(){
+  return `<button type="button" class="o4-back" data-o4-back>${O4_ICONS.back}<span>More</span></button>`;
+}
+function o4AddBackLink(view){
+  if(o4Wide()) return;
+  const el = document.getElementById("view-" + view);
+  if(!el || el.querySelector("[data-o4-back]")) return;
+  if(view === "manage" && state.missionDrill === "event") return;
+  if(view === "tasks" && state.taskScopeId) return;
+  el.insertAdjacentHTML("afterbegin", o4BackToMoreHtml());
+  el.querySelector("[data-o4-back]").addEventListener("click", ()=>o4Go("more"));
+}
+
+
 function boot(){
   loadPersisted();
   wireGlobalEvents();
@@ -5954,6 +6379,11 @@ function boot(){
        document.getElementById("search-overlay").classList.contains("open") ||
        document.getElementById("seating-overlay")?.classList.contains("open")) return;
     updateClockStrip();
+    document.querySelectorAll(".o4-demo-time").forEach(t=>{ t.textContent = o4DemoText(); });
+    if(state.view === "mine" || state.view === "attention"){
+      const pane = document.getElementById("view-" + state.view);
+      if(pane && !pane.contains(document.activeElement)) v3RefreshHome();
+    }
     if(state.planningMode && state.view === "mission"){
       const pane = document.getElementById("view-mission");
       const focusKey = document.activeElement && pane && pane.contains(document.activeElement) ? document.activeElement.getAttribute("data-open-drawer") : null;

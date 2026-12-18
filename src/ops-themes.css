@@ -1,0 +1,247 @@
+/* ==========================================================================
+   WEDDING OS · OPS — event themes (2026-12-17)
+   Generated alongside guest-themes.css; loaded last. The theme follows the
+   clock through event-moment.js, the same rule Guest uses, so a helper and
+   a guest see the same celebration at the same minute.
+
+   Ops wears each celebration more quietly than Guest: the page and the
+   "Now" card carry the color, the pattern stays inside that card, and
+   surfaces stay solid so lists remain easy to read.
+
+   Alert meanings never change with the theme:
+     amber  needs attention    red  urgent    green  done / on track
+   Only their lightness adapts (deeper on paper, lighter on dark themes),
+   and every alert also carries a number, glyph or word, never color alone.
+   The wedding theme uses gold, not red, as its Ops accent for that reason.
+   ========================================================================== */
+
+/* invite */
+html[data-theme="invite"]:root,html[data-theme="invite"] #app#app#app,html[data-theme="invite"] #drawer#drawer,html[data-theme="invite"] .v3-sheet{
+  --o-bg:#f7f2ea; --o-surface:#fffdf9; --o-surface-2:#faf6ef; --o-surface-3:#efe7da; --o-rule:#e0d6c6; --o-rule-2:#ebe4d7;
+  --o-ink:#2b1a18; --o-ink-2:#4f3f3a; --o-ink-3:#6a5850;
+  --o-accent:#6b2433; --o-accent-ink:#fff8ef; --o-accent-soft:color-mix(in srgb,#6b2433 14%,transparent); --o-glow:#efdcbc;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffdf9;
+  --chrome:#f7f2ea; color-scheme:light;
+  --o-serif:Baskerville,"Baskerville Old Face","Libre Baskerville","Iowan Old Style",Charter,Georgia,serif;
+}
+/* mehndi */
+html[data-theme="mehndi"]:root,html[data-theme="mehndi"] #app#app#app,html[data-theme="mehndi"] #drawer#drawer,html[data-theme="mehndi"] .v3-sheet{
+  --o-bg:#0f2219; --o-surface:#152d22; --o-surface-2:#1a3429; --o-surface-3:#213f31; --o-rule:#2e4c3d; --o-rule-2:#223a2f;
+  --o-ink:#f3eedc; --o-ink-2:#d3d5bf; --o-ink-3:#a9b39c;
+  --o-accent:#c6dd8e; --o-accent-ink:#14261a; --o-accent-soft:color-mix(in srgb,#c6dd8e 14%,transparent); --o-glow:#2c5a3b;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#152d22;
+  --chrome:#0f2219; color-scheme:dark;
+  --o-serif:"Iowan Old Style",Charter,"Bitstream Charter",Palatino,Georgia,serif;
+}
+html[data-theme="mehndi"][data-mode="between"]:root,html[data-theme="mehndi"][data-mode="between"] #app#app#app,html[data-theme="mehndi"][data-mode="between"] #drawer#drawer,html[data-theme="mehndi"][data-mode="between"] .v3-sheet{
+  --o-bg:#f2f0e1; --o-surface:#fffef6; --o-surface-2:#f8f7ec; --o-surface-3:#e9e8d4; --o-rule:#d8d9c0; --o-rule-2:#e4e4cf;
+  --o-ink:#1b2a1e; --o-ink-2:#3d4c3e; --o-ink-3:#566655;
+  --o-accent:#2f5d3a; --o-accent-ink:#f7f3e1; --o-accent-soft:color-mix(in srgb,#2f5d3a 14%,transparent); --o-glow:#dfe6c4;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffef6;
+  --chrome:#f2f0e1; color-scheme:light;
+}
+/* vidhi */
+html[data-theme="vidhi"]:root,html[data-theme="vidhi"] #app#app#app,html[data-theme="vidhi"] #drawer#drawer,html[data-theme="vidhi"] .v3-sheet{
+  --o-bg:#fbefcf; --o-surface:#fffaf0; --o-surface-2:#fdf5e2; --o-surface-3:#f4e5bf; --o-rule:#e5d1a1; --o-rule-2:#efe1bd;
+  --o-ink:#2c1a07; --o-ink-2:#4f3a1f; --o-ink-3:#6a5131;
+  --o-accent:#2f6a3a; --o-accent-ink:#fffbe8; --o-accent-soft:color-mix(in srgb,#2f6a3a 14%,transparent); --o-glow:#fbd36e;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffaf0;
+  --chrome:#fbefcf; color-scheme:light;
+  --o-serif:Palatino,"Palatino Linotype","Book Antiqua","URW Palladio L",Caladea,Georgia,serif;
+}
+/* sangeet */
+html[data-theme="sangeet"]:root,html[data-theme="sangeet"] #app#app#app,html[data-theme="sangeet"] #drawer#drawer,html[data-theme="sangeet"] .v3-sheet{
+  --o-bg:#150c27; --o-surface:#1e1336; --o-surface-2:#24183f; --o-surface-3:#2d1f4c; --o-rule:#3b2b5b; --o-rule-2:#2a1d45;
+  --o-ink:#f6eefb; --o-ink-2:#d9c9e6; --o-ink-3:#b19dc4;
+  --o-accent:#f29ad8; --o-accent-ink:#2a0c26; --o-accent-soft:color-mix(in srgb,#f29ad8 14%,transparent); --o-glow:#6b2a7a;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1e1336;
+  --chrome:#150c27; color-scheme:dark;
+  --o-serif:Didot,"Bodoni 72","Bodoni MT","Libre Bodoni",FreeSerif,"Liberation Serif",Georgia,serif;
+}
+html[data-theme="sangeet"][data-mode="between"]:root,html[data-theme="sangeet"][data-mode="between"] #app#app#app,html[data-theme="sangeet"][data-mode="between"] #drawer#drawer,html[data-theme="sangeet"][data-mode="between"] .v3-sheet{
+  --o-bg:#f5eef6; --o-surface:#fffbff; --o-surface-2:#faf5fa; --o-surface-3:#ece0ef; --o-rule:#dccde2; --o-rule-2:#e8dcec;
+  --o-ink:#25142f; --o-ink-2:#4a3854; --o-ink-3:#64506d;
+  --o-accent:#5d2f80; --o-accent-ink:#fbf3ff; --o-accent-soft:color-mix(in srgb,#5d2f80 14%,transparent); --o-glow:#ead0ec;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffbff;
+  --chrome:#f5eef6; color-scheme:light;
+}
+/* wedding */
+html[data-theme="wedding"]:root,html[data-theme="wedding"] #app#app#app,html[data-theme="wedding"] #drawer#drawer,html[data-theme="wedding"] .v3-sheet{
+  --o-bg:#f8ece1; --o-surface:#fffbf6; --o-surface-2:#fcf4ec; --o-surface-3:#f1e0d1; --o-rule:#e4cdbb; --o-rule-2:#eedccd;
+  --o-ink:#2b1012; --o-ink-2:#523234; --o-ink-3:#6e4c49;
+  --o-accent:#7a5512; --o-accent-ink:#fff8ec; --o-accent-soft:color-mix(in srgb,#7a5512 14%,transparent); --o-glow:#f3cfb8;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffbf6;
+  --chrome:#f8ece1; color-scheme:light;
+  --o-serif:Baskerville,"Baskerville Old Face","Libre Baskerville","Hoefler Text",Charter,Georgia,serif;
+}
+/* reception */
+html[data-theme="reception"]:root,html[data-theme="reception"] #app#app#app,html[data-theme="reception"] #drawer#drawer,html[data-theme="reception"] .v3-sheet{
+  --o-bg:#0a1322; --o-surface:#111d31; --o-surface-2:#15243c; --o-surface-3:#1c2d49; --o-rule:#283c5b; --o-rule-2:#1b2b44;
+  --o-ink:#f2efe6; --o-ink-2:#cdd4de; --o-ink-3:#a4aebe;
+  --o-accent:#e6cf98; --o-accent-ink:#16130a; --o-accent-soft:color-mix(in srgb,#e6cf98 14%,transparent); --o-glow:#23406b;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#111d31;
+  --chrome:#0a1322; color-scheme:dark;
+  --o-serif:"Bodoni 72",Didot,"Bodoni MT","Libre Bodoni","Liberation Serif","Times New Roman",serif;
+}
+html[data-theme="reception"][data-mode="between"]:root,html[data-theme="reception"][data-mode="between"] #app#app#app,html[data-theme="reception"][data-mode="between"] #drawer#drawer,html[data-theme="reception"][data-mode="between"] .v3-sheet{
+  --o-bg:#f3f0e7; --o-surface:#fffdf8; --o-surface-2:#f9f7f1; --o-surface-3:#e9e6dc; --o-rule:#d9d6cb; --o-rule-2:#e5e2d8;
+  --o-ink:#131f33; --o-ink-2:#3a4658; --o-ink-3:#535e71;
+  --o-accent:#1b3458; --o-accent-ink:#f8f2e2; --o-accent-soft:color-mix(in srgb,#1b3458 14%,transparent); --o-glow:#ebd29b;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffdf8;
+  --chrome:#f3f0e7; color-scheme:light;
+}
+/* farewell */
+html[data-theme="farewell"]:root,html[data-theme="farewell"] #app#app#app,html[data-theme="farewell"] #drawer#drawer,html[data-theme="farewell"] .v3-sheet{
+  --o-bg:#f3f1e6; --o-surface:#fffefa; --o-surface-2:#f8f7f0; --o-surface-3:#e8ebdf; --o-rule:#d9dfd1; --o-rule-2:#e5e9de;
+  --o-ink:#1c2929; --o-ink-2:#3f4d4a; --o-ink-3:#5a6865;
+  --o-accent:#2d5f72; --o-accent-ink:#f4fbf9; --o-accent-soft:color-mix(in srgb,#2d5f72 14%,transparent); --o-glow:#f3d39b;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffefa;
+  --chrome:#f3f1e6; color-scheme:light;
+  --o-serif:Charter,"Bitstream Charter","Iowan Old Style",Georgia,serif;
+}
+/* keepsake */
+html[data-theme="keepsake"]:root,html[data-theme="keepsake"] #app#app#app,html[data-theme="keepsake"] #drawer#drawer,html[data-theme="keepsake"] .v3-sheet{
+  --o-bg:#f6efea; --o-surface:#fffbf8; --o-surface-2:#faf4f0; --o-surface-3:#efe3dc; --o-rule:#e2d3ca; --o-rule-2:#ebe0d9;
+  --o-ink:#2d1c1e; --o-ink-2:#523e3f; --o-ink-3:#6c5657;
+  --o-accent:#7d4a5a; --o-accent-ink:#fff7f1; --o-accent-soft:color-mix(in srgb,#7d4a5a 14%,transparent); --o-glow:#efd3d4;
+  --o-attn:#9a5a06; --o-crit:#b3261e; --o-done:#2b7449; --o-on-alert:#ffffff;
+  --o-calm:#2b7449; --o-soon:#9a5a06; --o-late:#b3261e;
+  --o-shadow:0 1px 2px rgba(40,25,15,.05),0 10px 30px -22px rgba(40,25,15,.28); --o-lit:#fffbf8;
+  --chrome:#f6efea; color-scheme:light;
+  --o-serif:Baskerville,"Baskerville Old Face","Libre Baskerville","Iowan Old Style",Charter,Georgia,serif;
+}
+html[data-mode="night"][data-theme="mehndi"]:root,html[data-mode="night"][data-theme="mehndi"] #app#app#app,html[data-mode="night"][data-theme="mehndi"] #drawer#drawer,html[data-mode="night"][data-theme="mehndi"] .v3-sheet{
+  --o-bg:#121018; --o-surface:#1a1721; --o-surface-2:#1f1c27; --o-surface-3:#282431; --o-rule:#34303f; --o-rule-2:#26222f;
+  --o-ink:#efe9e1; --o-ink-2:#cdc4ba; --o-ink-3:#a39a92;
+  --o-accent:#c6dd8e; --o-accent-ink:#14261a; --o-accent-soft:color-mix(in srgb,#c6dd8e 14%,transparent); --o-glow:#2a2438;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1a1721;
+  --chrome:#121018; color-scheme:dark;
+}
+html[data-mode="night"][data-theme="vidhi"]:root,html[data-mode="night"][data-theme="vidhi"] #app#app#app,html[data-mode="night"][data-theme="vidhi"] #drawer#drawer,html[data-mode="night"][data-theme="vidhi"] .v3-sheet{
+  --o-bg:#121018; --o-surface:#1a1721; --o-surface-2:#1f1c27; --o-surface-3:#282431; --o-rule:#34303f; --o-rule-2:#26222f;
+  --o-ink:#efe9e1; --o-ink-2:#cdc4ba; --o-ink-3:#a39a92;
+  --o-accent:#f2c46d; --o-accent-ink:#241703; --o-accent-soft:color-mix(in srgb,#f2c46d 14%,transparent); --o-glow:#2a2438;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1a1721;
+  --chrome:#121018; color-scheme:dark;
+}
+html[data-mode="night"][data-theme="sangeet"]:root,html[data-mode="night"][data-theme="sangeet"] #app#app#app,html[data-mode="night"][data-theme="sangeet"] #drawer#drawer,html[data-mode="night"][data-theme="sangeet"] .v3-sheet{
+  --o-bg:#121018; --o-surface:#1a1721; --o-surface-2:#1f1c27; --o-surface-3:#282431; --o-rule:#34303f; --o-rule-2:#26222f;
+  --o-ink:#efe9e1; --o-ink-2:#cdc4ba; --o-ink-3:#a39a92;
+  --o-accent:#f29ad8; --o-accent-ink:#2a0c26; --o-accent-soft:color-mix(in srgb,#f29ad8 14%,transparent); --o-glow:#2a2438;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1a1721;
+  --chrome:#121018; color-scheme:dark;
+}
+html[data-mode="night"][data-theme="wedding"]:root,html[data-mode="night"][data-theme="wedding"] #app#app#app,html[data-mode="night"][data-theme="wedding"] #drawer#drawer,html[data-mode="night"][data-theme="wedding"] .v3-sheet{
+  --o-bg:#121018; --o-surface:#1a1721; --o-surface-2:#1f1c27; --o-surface-3:#282431; --o-rule:#34303f; --o-rule-2:#26222f;
+  --o-ink:#efe9e1; --o-ink-2:#cdc4ba; --o-ink-3:#a39a92;
+  --o-accent:#f0c987; --o-accent-ink:#2a1508; --o-accent-soft:color-mix(in srgb,#f0c987 14%,transparent); --o-glow:#2a2438;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1a1721;
+  --chrome:#121018; color-scheme:dark;
+}
+html[data-mode="night"][data-theme="reception"]:root,html[data-mode="night"][data-theme="reception"] #app#app#app,html[data-mode="night"][data-theme="reception"] #drawer#drawer,html[data-mode="night"][data-theme="reception"] .v3-sheet{
+  --o-bg:#121018; --o-surface:#1a1721; --o-surface-2:#1f1c27; --o-surface-3:#282431; --o-rule:#34303f; --o-rule-2:#26222f;
+  --o-ink:#efe9e1; --o-ink-2:#cdc4ba; --o-ink-3:#a39a92;
+  --o-accent:#e6cf98; --o-accent-ink:#16130a; --o-accent-soft:color-mix(in srgb,#e6cf98 14%,transparent); --o-glow:#2a2438;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1a1721;
+  --chrome:#121018; color-scheme:dark;
+}
+html[data-mode="night"][data-theme="farewell"]:root,html[data-mode="night"][data-theme="farewell"] #app#app#app,html[data-mode="night"][data-theme="farewell"] #drawer#drawer,html[data-mode="night"][data-theme="farewell"] .v3-sheet{
+  --o-bg:#121018; --o-surface:#1a1721; --o-surface-2:#1f1c27; --o-surface-3:#282431; --o-rule:#34303f; --o-rule-2:#26222f;
+  --o-ink:#efe9e1; --o-ink-2:#cdc4ba; --o-ink-3:#a39a92;
+  --o-accent:#a6d0dc; --o-accent-ink:#0d2229; --o-accent-soft:color-mix(in srgb,#a6d0dc 14%,transparent); --o-glow:#2a2438;
+  --o-attn:#ffad5c; --o-crit:#ff8a80; --o-done:#8fd6a4; --o-on-alert:#1a0f00;
+  --o-calm:#8fd6a4; --o-soon:#ffad5c; --o-late:#ff8a80;
+  --o-shadow:0 1px 0 rgba(255,255,255,.04) inset,0 14px 30px -22px rgba(0,0,0,.8); --o-lit:#1a1721;
+  --chrome:#121018; color-scheme:dark;
+}
+/* Hues for content that belongs to one celebration */
+html #app#app#app [data-event-palette="event_mehndi"],html #drawer#drawer [data-event-palette="event_mehndi"]{--o-a:#2f7346;}
+html #app#app#app [data-event-palette="event_vidhi"],html #drawer#drawer [data-event-palette="event_vidhi"]{--o-a:#a04f0e;}
+html #app#app#app [data-event-palette="event_sangeet"],html #drawer#drawer [data-event-palette="event_sangeet"]{--o-a:#74449a;}
+html #app#app#app [data-event-palette="event_wedding"],html #drawer#drawer [data-event-palette="event_wedding"]{--o-a:#a8323f;}
+html #app#app#app [data-event-palette="event_reception"],html #drawer#drawer [data-event-palette="event_reception"]{--o-a:#7d5f1c;}
+html #app#app#app [data-event-palette="event_farewell"],html #drawer#drawer [data-event-palette="event_farewell"]{--o-a:#33667f;}
+html[data-tone="dark"] #app#app#app [data-event-palette="event_mehndi"],html[data-tone="dark"] #drawer#drawer [data-event-palette="event_mehndi"]{--o-a:#bcd98f;}
+html[data-tone="dark"] #app#app#app [data-event-palette="event_vidhi"],html[data-tone="dark"] #drawer#drawer [data-event-palette="event_vidhi"]{--o-a:#f2c46d;}
+html[data-tone="dark"] #app#app#app [data-event-palette="event_sangeet"],html[data-tone="dark"] #drawer#drawer [data-event-palette="event_sangeet"]{--o-a:#f0a6dc;}
+html[data-tone="dark"] #app#app#app [data-event-palette="event_wedding"],html[data-tone="dark"] #drawer#drawer [data-event-palette="event_wedding"]{--o-a:#f4a5a1;}
+html[data-tone="dark"] #app#app#app [data-event-palette="event_reception"],html[data-tone="dark"] #drawer#drawer [data-event-palette="event_reception"]{--o-a:#e6cf98;}
+html[data-tone="dark"] #app#app#app [data-event-palette="event_farewell"],html[data-tone="dark"] #drawer#drawer [data-event-palette="event_farewell"]{--o-a:#a6d0dc;}
+html[data-theme="mehndi"] #app#app#app [data-event-palette="event_mehndi"]{--o-a:var(--o-accent);}
+html[data-theme="vidhi"] #app#app#app [data-event-palette="event_vidhi"]{--o-a:var(--o-accent);}
+html[data-theme="sangeet"] #app#app#app [data-event-palette="event_sangeet"]{--o-a:var(--o-accent);}
+html[data-theme="wedding"] #app#app#app [data-event-palette="event_wedding"]{--o-a:var(--o-accent);}
+html[data-theme="reception"] #app#app#app [data-event-palette="event_reception"]{--o-a:var(--o-accent);}
+html[data-theme="farewell"] #app#app#app [data-event-palette="event_farewell"]{--o-a:var(--o-accent);}
+html[data-theme="invite"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='26' height='26'%3E%3Ccircle cx='13' cy='13' r='1.1' fill='%23a8874a' fill-opacity='.4'/%3E%3C/svg%3E");--o-pattern-size:26px;}
+html[data-theme="mehndi"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='64'%3E%3Cg fill='none' stroke='%23c6dd8e' stroke-opacity='.22' stroke-width='1'%3E%3Cpath d='M32 14c7 7 7 17 0 24-7-7-7-17 0-24z'/%3E%3Cpath d='M32 18v16'/%3E%3C/g%3E%3Cg fill='%23f1c46b' fill-opacity='.28'%3E%3Ccircle cx='4' cy='4' r='1.6'/%3E%3Ccircle cx='60' cy='4' r='1.6'/%3E%3Ccircle cx='4' cy='60' r='1.6'/%3E%3Ccircle cx='60' cy='60' r='1.6'/%3E%3Ccircle cx='32' cy='48' r='1.2'/%3E%3C/g%3E%3C/svg%3E");--o-pattern-size:64px;}
+html[data-theme="vidhi"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='40' height='40'%3E%3Cpath d='M20 3 37 20 20 37 3 20z' fill='none' stroke='%23b8730f' stroke-opacity='.16'/%3E%3Ccircle cx='20' cy='20' r='1.6' fill='%23c2410c' fill-opacity='.22'/%3E%3C/svg%3E");--o-pattern-size:40px;}
+html[data-theme="sangeet"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='90' height='90'%3E%3Cg fill='%23f2cf7a'%3E%3Cpath fill-opacity='.4' d='M18 10l1.3 4.2L23.5 15l-4.2 1.3L18 20.5l-1.3-4.2L12.5 15l4.2-.8z'/%3E%3Cpath fill-opacity='.28' d='M66 52l.9 2.9 2.9.9-2.9.9-.9 2.9-.9-2.9-2.9-.9 2.9-.9z'/%3E%3C/g%3E%3Ccircle cx='48' cy='24' r='1' fill='%23f29ad8' fill-opacity='.5'/%3E%3Ccircle cx='80' cy='80' r='1.2' fill='%23ffffff' fill-opacity='.3'/%3E%3Ccircle cx='30' cy='70' r='.9' fill='%23ffffff' fill-opacity='.35'/%3E%3C/svg%3E");--o-pattern-size:90px;}
+html[data-theme="wedding"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='34'%3E%3Cpath d='M0 32Q15 6 30 32Q45 6 60 32' fill='none' stroke='%23b8862b' stroke-opacity='.26'/%3E%3Ccircle cx='30' cy='10' r='1.4' fill='%239b2232' fill-opacity='.22'/%3E%3C/svg%3E");--o-pattern-size:60px 34px;}
+html[data-theme="reception"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='72' height='72'%3E%3Cg fill='none' stroke='%23e6cf98' stroke-opacity='.16'%3E%3Cpath d='M0 72A72 72 0 0 1 72 0'/%3E%3Cpath d='M0 72A54 54 0 0 1 54 18'/%3E%3Cpath d='M0 72A36 36 0 0 1 36 36'/%3E%3C/g%3E%3C/svg%3E");--o-pattern-size:72px;}
+html[data-theme="farewell"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12'%3E%3Cpath d='M0 11.5h12' stroke='%232d5f72' stroke-opacity='.07'/%3E%3C/svg%3E");--o-pattern-size:12px;}
+html[data-theme="keepsake"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='70' height='70'%3E%3Cg fill='%238a4a5d' fill-opacity='.12'%3E%3Cellipse cx='14' cy='16' rx='3' ry='6' transform='rotate(-30 14 16)'/%3E%3Cellipse cx='52' cy='50' rx='2.5' ry='5' transform='rotate(40 52 50)'/%3E%3C/g%3E%3C/svg%3E");--o-pattern-size:70px;}
+html[data-mode="night"]{--o-pattern:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='110' height='110'%3E%3Cg fill='%23ffffff'%3E%3Ccircle cx='12' cy='20' r='.9' fill-opacity='.45'/%3E%3Ccircle cx='70' cy='8' r='.7' fill-opacity='.35'/%3E%3Ccircle cx='94' cy='60' r='1' fill-opacity='.4'/%3E%3Ccircle cx='40' cy='86' r='.7' fill-opacity='.3'/%3E%3C/g%3E%3C/svg%3E");--o-pattern-size:110px;}
+
+/* ---------- Applying the tokens ---------- */
+html body{background:var(--o-bg);color:var(--o-ink);transition:background-color .7s ease,color .7s ease;}
+html body .portfolio-demo-banner{background:color-mix(in srgb,var(--o-surface-3) 80%,var(--o-bg));color:var(--o-ink-2);border-bottom-color:var(--o-rule);}
+#app#app#app{background:var(--o-bg);}
+#app#app#app.o4 .app-main{background:radial-gradient(90% 320px at 85% 0%,color-mix(in srgb,var(--o-glow) 45%,transparent),transparent 75%) no-repeat;}
+html[data-tone="dark"] #app#app#app.o4 .app-main{background:radial-gradient(90% 360px at 85% 0%,color-mix(in srgb,var(--o-glow) 70%,transparent),transparent 75%) no-repeat;}
+#app#app#app.o4 .sidebar.o4-sidebar{background:color-mix(in srgb,var(--o-surface-3) 35%,var(--o-bg));}
+#app#app#app .o4-top{background:color-mix(in srgb,var(--o-bg) 90%,transparent);}
+
+/* The Now card: the one place a theme speaks up */
+#app#app#app .o4-now{background:var(--o-surface);}
+#app#app#app .o4-now::after{content:"";position:absolute;inset:0;z-index:-2;background-image:var(--o-pattern);background-size:var(--o-pattern-size);opacity:.75;
+  -webkit-mask-image:linear-gradient(200deg,#000 0%,transparent 60%);mask-image:linear-gradient(200deg,#000 0%,transparent 60%);pointer-events:none;}
+#app#app#app .o4-now .o4-title{font-family:var(--o-serif);}
+html[data-theme="mehndi"] #app#app#app .o4-now .o4-title,html[data-theme="sangeet"] #app#app#app .o4-now .o4-title,html[data-theme="keepsake"] #app#app#app .o4-now .o4-title{font-style:italic;}
+html[data-mode="night"] #app#app#app .o4-now .o4-title{font-style:normal;}
+html[data-theme="wedding"]:not([data-mode="night"]) #app#app#app .o4-now::before{background:linear-gradient(90deg,#8e1b2b,#c79a3c);}
+html[data-theme="reception"][data-mode="live"] #app#app#app .o4-eyebrow,html[data-theme="wedding"]:not([data-mode="night"]) #app#app#app .o4-now .o4-eyebrow{text-transform:uppercase;letter-spacing:.14em;font-size:12.5px;}
+html[data-tone="dark"] #app#app#app .o4-now{box-shadow:0 0 0 1px var(--o-rule),0 20px 40px -26px rgba(0,0,0,.9);}
+html[data-tone="dark"] #app#app#app .o4-art{opacity:.24;}
+#app#app#app .o4-seal i,#app#app#app .o4-brand-name{transition:color .7s ease;}
+#app#app#app .o4-seal{border-color:color-mix(in srgb,var(--o-accent) 55%,var(--o-ink));}
+
+/* Stable alert styling on every theme */
+#app#app#app .o4-row.is-alert{box-shadow:inset 0 0 0 1.5px color-mix(in srgb,var(--o-attn) 70%,transparent),var(--o-shadow);}
+#app#app#app .o4-row.is-alert.lv-urgent{box-shadow:inset 0 0 0 1.5px var(--o-crit),var(--o-shadow);}
+#app#app#app .o4-row-icon.is-ok,#app#app#app .o4-calm-mark{color:var(--o-done);background:color-mix(in srgb,var(--o-done) 15%,transparent);}
+#app#app#app .o4-tab-dot{box-shadow:0 0 0 2px var(--o-bg);}
+html[data-tone="dark"] #app#app#app .o4-tabs{background:color-mix(in srgb,var(--o-bg) 92%,transparent);}
+html[data-tone="dark"] .v3-sheet::backdrop,html[data-tone="dark"] body .overlay,html[data-tone="dark"] body .drawer-overlay{background:rgba(0,0,0,.55);}
+
+@media (prefers-reduced-motion:reduce){ html body,#app#app#app .o4-seal i,#app#app#app .o4-brand-name{transition:none!important;} }
